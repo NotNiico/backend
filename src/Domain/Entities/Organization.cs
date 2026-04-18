@@ -1,0 +1,15 @@
+namespace Domain.Entities;
+
+
+public class Organization
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string Type { get; set; } = null!;
+    public DateTime CreatedAt { get; set; }
+    public bool IsActive { get; set; }
+
+    public ICollection<User> Users { get; set; } = new List<User>();
+    public ICollection<Space> Spaces { get; set; } = new List<Space>();
+    public ICollection<Resource> Resources { get; set; } = new List<Resource>();
+}
