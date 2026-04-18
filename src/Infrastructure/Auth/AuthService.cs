@@ -1,6 +1,6 @@
 namespace Infrastructure.Auth;
 
-using Application.DTOs;
+using Application.DTOs.Auth;
 using Application.Interfaces;
 using Domain.Entities;
 

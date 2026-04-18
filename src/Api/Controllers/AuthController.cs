@@ -3,7 +3,7 @@ namespace Api.Controllers;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Application.DTOs;
+using Application.DTOs.Auth;
 using Application.Interfaces;
 
 [ApiController]
