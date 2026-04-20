@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Repositorios
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<ISpaceRepository, SpaceRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
