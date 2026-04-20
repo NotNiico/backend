@@ -1,0 +1,80 @@
+namespace Api.Controllers;
+
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Application.DTOs;
+using Application.Interfaces;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public class CheckinsController : ControllerBase
+{
+    private readonly ICheckinRepository _checkinRepo;
+    private readonly IReservationRepository _reservationRepo;
+
+    public CheckinsController(
+        ICheckinRepository checkinRepo,
+        IReservationRepository reservationRepo)
+    {
+        _checkinRepo = checkinRepo;
+        _reservationRepo = reservationRepo;
+    }
+
+    private int GetOrganizationId() =>
+        int.Parse(User.FindFirst("OrganizationId")!.Value);
+
+    private int GetUserId() =>
+        int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+    private bool IsAdmin() => User.IsInRole("Administrador");
+
+    [HttpGet("reservation/{reservationId}")]
+    public async Task<IActionResult> GetByReservation(int reservationId)
+    {
+        var orgId = GetOrganizationId();
+
+        var reservation = await _reservationRepo.GetByIdAsync(reservationId, orgId);
+        if (reservation == null)
+            return NotFound(new { message = "Reserva no encontrada." });
+
+        if (!IsAdmin() && reservation.UserId != GetUserId())
+            return Forbid();
+
+        var checkin = await _checkinRepo.GetByReservationIdAsync(reservationId, orgId);
+        if (checkin == null)
+            return NotFound(new { message = "No hay check-in para esta reserva." });
+
+        return Ok(new CheckinDto
+        {
+            Id = checkin.Id,
+            ReservationId = checkin.ReservationId,
+            QrToken = checkin.QrToken,
+            CheckedInAt = checkin.CheckedInAt,
+            CreatedAt = checkin.CreatedAt
+        });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CheckIn([FromBody] CheckinRequestDto dto)
+    {
+        var orgId = GetOrganizationId();
+
+        if (string.IsNullOrWhiteSpace(dto.QrToken))
+            return BadRequest(new { message = "QrToken requerido." });
+
+        var checkin = await _checkinRepo.GetByQrTokenAsync(dto.QrToken, orgId);
+        if (checkin == null)
+            return NotFound(new { message = "QR inválido." });
+
+        if (checkin.CheckedInAt != null)
+            return Conflict(new { message = "El check-in ya fue realizado.", checkedInAt = checkin.CheckedInAt });
+
+        var ok = await _checkinRepo.MarkCheckedInAsync(checkin.Id);
+        if (!ok)
+            return Conflict(new { message = "No se pudo registrar el check-in." });
+
+        return Ok(new { message = "Check-in registrado.", reservationId = checkin.ReservationId });
+    }
+}
