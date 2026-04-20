@@ -10,6 +10,11 @@ var builder = WebApplication.CreateBuilder(args);
 // Repositorios
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISpaceRepository, SpaceRepository>();
+builder.Services.AddScoped<IResourceRepository, ResourceRepository>();
+builder.Services.AddScoped<IReservationRepository, ReservationRepository>();
+builder.Services.AddScoped<IApprovalRepository, ApprovalRepository>();
+builder.Services.AddScoped<ICheckinRepository, CheckinRepository>();
+builder.Services.AddScoped<ICoworkingRateRepository, CoworkingRateRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
