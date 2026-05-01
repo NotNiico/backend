@@ -2,6 +2,7 @@ namespace Domain.Entities;
 public class Approval
 {
     public int Id { get; set; }
+    public int OrganizationId { get; set; }
     public int ReservationId { get; set; }
     public int? ApproverId { get; set; }
     public string Status { get; set; } = "Pending";

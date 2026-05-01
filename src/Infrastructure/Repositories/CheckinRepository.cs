@@ -17,17 +17,15 @@ public class CheckinRepository : ICheckinRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    private const string SelectWithOrgScope = @"
-        SELECT c.Id, c.ReservationId, c.QrToken, c.CheckedInAt, c.CreatedAt
-        FROM Checkins c
-        INNER JOIN Reservations r ON c.ReservationId = r.Id
-        INNER JOIN Users u ON r.UserId = u.Id";
+    private const string SelectColumns = @"
+        SELECT Id, OrganizationId, ReservationId, QrToken, CheckedInAt, CreatedAt
+        FROM Checkins";
 
     public async Task<Checkin?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
         return await conn.QuerySingleOrDefaultAsync<Checkin>(
-            $"{SelectWithOrgScope} WHERE c.Id = @Id AND u.OrganizationId = @OrgId",
+            $"{SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId",
             new { Id = id, OrgId = organizationId });
     }
 
@@ -35,7 +33,7 @@ public class CheckinRepository : ICheckinRepository
     {
         using var conn = CreateConnection();
         return await conn.QuerySingleOrDefaultAsync<Checkin>(
-            $"{SelectWithOrgScope} WHERE c.ReservationId = @ReservationId AND u.OrganizationId = @OrgId",
+            $"{SelectColumns} WHERE ReservationId = @ReservationId AND OrganizationId = @OrgId",
             new { ReservationId = reservationId, OrgId = organizationId });
     }
 
@@ -43,7 +41,7 @@ public class CheckinRepository : ICheckinRepository
     {
         using var conn = CreateConnection();
         return await conn.QuerySingleOrDefaultAsync<Checkin>(
-            $"{SelectWithOrgScope} WHERE c.QrToken = @QrToken AND u.OrganizationId = @OrgId",
+            $"{SelectColumns} WHERE QrToken = @QrToken AND OrganizationId = @OrgId",
             new { QrToken = qrToken, OrgId = organizationId });
     }
 
@@ -51,9 +49,9 @@ public class CheckinRepository : ICheckinRepository
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Checkins (ReservationId, QrToken, CheckedInAt)
+            INSERT INTO Checkins (OrganizationId, ReservationId, QrToken, CheckedInAt)
             OUTPUT INSERTED.Id
-            VALUES (@ReservationId, @QrToken, @CheckedInAt)", checkin);
+            VALUES (@OrganizationId, @ReservationId, @QrToken, @CheckedInAt)", checkin);
     }
 
     public async Task<bool> MarkCheckedInAsync(int id)

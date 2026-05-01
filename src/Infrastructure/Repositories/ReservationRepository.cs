@@ -17,65 +17,79 @@ public class ReservationRepository : IReservationRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    private const string SelectWithDetails = @"
-        SELECT r.Id, r.UserId, r.SpaceId, r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
-               u.Id, u.OrganizationId, u.Email, u.FullName,
-               s.Id, s.OrganizationId, s.Name
+    private const string SelectWithEverything = @"
+        SELECT
+            r.Id, r.OrganizationId, r.UserId, r.SpaceId, r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
+            u.Id, u.OrganizationId, u.Email, u.FullName,
+            s.Id, s.OrganizationId, s.Name,
+            rr.Id, rr.ReservationId, rr.ResourceId, rr.Quantity,
+            res.Id, res.OrganizationId, res.Name, res.Category
         FROM Reservations r
         INNER JOIN Users u ON r.UserId = u.Id
-        LEFT JOIN Spaces s ON r.SpaceId = s.Id";
+        LEFT JOIN Spaces s ON r.SpaceId = s.Id
+        LEFT JOIN ReservationResources rr ON rr.ReservationId = r.Id
+        LEFT JOIN Resources res ON rr.ResourceId = res.Id";
 
-    private static Reservation Map(Reservation r, User u, Space? s)
+    private async Task<List<Reservation>> QueryAggregatedAsync(SqlConnection conn, string sql, object parameters)
     {
-        r.User = u;
-        r.Space = s;
-        return r;
+        var seen = new Dictionary<int, Reservation>();
+        var ordered = new List<Reservation>();
+
+        await conn.QueryAsync<Reservation, User, Space, ReservationResource, Resource, Reservation>(
+            sql,
+            (r, u, s, rr, res) =>
+            {
+                if (!seen.TryGetValue(r.Id, out var reservation))
+                {
+                    reservation = r;
+                    reservation.User = u;
+                    reservation.Space = s;
+                    reservation.ReservationResources = new List<ReservationResource>();
+                    seen[r.Id] = reservation;
+                    ordered.Add(reservation);
+                }
+
+                if (rr != null)
+                {
+                    rr.Resource = res!;
+                    reservation.ReservationResources.Add(rr);
+                }
+
+                return reservation;
+            },
+            parameters,
+            splitOn: "Id,Id,Id,Id");
+
+        return ordered;
     }
 
     public async Task<Reservation?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Reservation, User, Space, Reservation>(
-            $"{SelectWithDetails} WHERE r.Id = @Id AND u.OrganizationId = @OrgId",
-            Map,
-            new { Id = id, OrgId = organizationId },
-            splitOn: "Id,Id");
+        var list = await QueryAggregatedAsync(
+            conn,
+            $"{SelectWithEverything} WHERE r.Id = @Id AND r.OrganizationId = @OrgId",
+            new { Id = id, OrgId = organizationId });
 
-        return rows.FirstOrDefault();
+        return list.FirstOrDefault();
     }
 
     public async Task<IEnumerable<Reservation>> GetAllByOrganizationAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Space, Reservation>(
-            $"{SelectWithDetails} WHERE u.OrganizationId = @OrgId ORDER BY r.StartTime DESC",
-            Map,
-            new { OrgId = organizationId },
-            splitOn: "Id,Id");
+        return await QueryAggregatedAsync(
+            conn,
+            $"{SelectWithEverything} WHERE r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
+            new { OrgId = organizationId });
     }
 
-    public async Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId)
+    public async Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Space, Reservation>(
-            $"{SelectWithDetails} WHERE r.UserId = @UserId ORDER BY r.StartTime DESC",
-            Map,
-            new { UserId = userId },
-            splitOn: "Id,Id");
-    }
-
-    public async Task<IEnumerable<ReservationResource>> GetResourcesAsync(int reservationId)
-    {
-        using var conn = CreateConnection();
-        return await conn.QueryAsync<ReservationResource, Resource, ReservationResource>(@"
-            SELECT rr.Id, rr.ReservationId, rr.ResourceId, rr.Quantity,
-                   res.Id, res.Name, res.Category
-            FROM ReservationResources rr
-            INNER JOIN Resources res ON rr.ResourceId = res.Id
-            WHERE rr.ReservationId = @ReservationId",
-            (rr, res) => { rr.Resource = res; return rr; },
-            new { ReservationId = reservationId },
-            splitOn: "Id");
+        return await QueryAggregatedAsync(
+            conn,
+            $"{SelectWithEverything} WHERE r.UserId = @UserId AND r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
+            new { UserId = userId, OrgId = organizationId });
     }
 
     public async Task<bool> HasOverlapAsync(int spaceId, DateTime start, DateTime end, int? excludeReservationId = null)
@@ -103,9 +117,9 @@ public class ReservationRepository : IReservationRepository
         try
         {
             var reservationId = await conn.ExecuteScalarAsync<int>(@"
-                INSERT INTO Reservations (UserId, SpaceId, StartTime, EndTime, Purpose, Status)
+                INSERT INTO Reservations (OrganizationId, UserId, SpaceId, StartTime, EndTime, Purpose, Status)
                 OUTPUT INSERTED.Id
-                VALUES (@UserId, @SpaceId, @StartTime, @EndTime, @Purpose, @Status)",
+                VALUES (@OrganizationId, @UserId, @SpaceId, @StartTime, @EndTime, @Purpose, @Status)",
                 reservation, tx);
 
             foreach (var r in resources)
@@ -127,12 +141,12 @@ public class ReservationRepository : IReservationRepository
         }
     }
 
-    public async Task<bool> UpdateStatusAsync(int id, string status)
+    public async Task<bool> UpdateStatusAsync(int id, string status, int organizationId)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(
-            "UPDATE Reservations SET Status = @Status WHERE Id = @Id",
-            new { Id = id, Status = status });
+            "UPDATE Reservations SET Status = @Status WHERE Id = @Id AND OrganizationId = @OrgId",
+            new { Id = id, Status = status, OrgId = organizationId });
 
         return rows > 0;
     }
@@ -140,12 +154,8 @@ public class ReservationRepository : IReservationRepository
     public async Task<bool> DeleteAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.ExecuteAsync(@"
-            UPDATE r
-            SET r.Status = 'Cancelled'
-            FROM Reservations r
-            INNER JOIN Users u ON r.UserId = u.Id
-            WHERE r.Id = @Id AND u.OrganizationId = @OrgId",
+        var rows = await conn.ExecuteAsync(
+            "UPDATE Reservations SET Status = 'Cancelled' WHERE Id = @Id AND OrganizationId = @OrgId",
             new { Id = id, OrgId = organizationId });
 
         return rows > 0;

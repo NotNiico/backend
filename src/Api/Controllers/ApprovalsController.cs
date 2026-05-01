@@ -64,31 +64,6 @@ public class ApprovalsController : ControllerBase
         return Ok(ToDto(approval));
     }
 
-    [HttpPost("reservation/{reservationId}")]
-    public async Task<IActionResult> CreateForReservation(int reservationId)
-    {
-        var orgId = GetOrganizationId();
-        var reservation = await _reservationRepo.GetByIdAsync(reservationId, orgId);
-
-        if (reservation == null)
-            return NotFound(new { message = "Reserva no encontrada." });
-
-        var existing = await _approvalRepo.GetByReservationIdAsync(reservationId, orgId);
-        if (existing != null)
-            return Conflict(new { message = "La reserva ya tiene una solicitud de aprobación." });
-
-        var approval = new Approval
-        {
-            ReservationId = reservationId,
-            Status = "Pending"
-        };
-
-        var id = await _approvalRepo.CreateAsync(approval);
-        var created = await _approvalRepo.GetByIdAsync(id, orgId);
-
-        return CreatedAtAction(nameof(GetById), new { id }, ToDto(created!));
-    }
-
     [HttpPost("{id}/approve")]
     public async Task<IActionResult> Approve(int id, [FromBody] DecideApprovalDto dto)
     {
@@ -103,13 +78,14 @@ public class ApprovalsController : ControllerBase
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
 
         await _approvalRepo.DecideAsync(id, approverId, "Approved", dto.Comments);
-        await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed");
+        await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
         var existingCheckin = await _checkinRepo.GetByReservationIdAsync(approval.ReservationId, orgId);
         if (existingCheckin == null)
         {
             await _checkinRepo.CreateAsync(new Checkin
             {
+                OrganizationId = orgId,
                 ReservationId = approval.ReservationId,
                 QrToken = Guid.NewGuid().ToString("N")
             });
@@ -132,7 +108,7 @@ public class ApprovalsController : ControllerBase
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
 
         await _approvalRepo.DecideAsync(id, approverId, "Rejected", dto.Comments);
-        await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Rejected");
+        await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Rejected", orgId);
 
         return Ok(new { message = "Reserva rechazada." });
     }
