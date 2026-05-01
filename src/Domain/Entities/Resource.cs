@@ -12,5 +12,4 @@ public class Resource
     public DateTime CreatedAt { get; set; }
 
     public Organization Organization { get; set; } = null!;
-    public ICollection<ReservationResource> ReservationResources { get; set; } = new List<ReservationResource>();
 }

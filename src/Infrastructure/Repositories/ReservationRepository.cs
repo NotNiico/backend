@@ -3,6 +3,7 @@ namespace Infrastructure.Repositories;
 using Application.Interfaces;
 using Dapper;
 using Domain.Entities;
+using Domain.Enums;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 
@@ -17,88 +18,63 @@ public class ReservationRepository : IReservationRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    private const string SelectWithEverything = @"
+    private const string SelectWithUserAndTarget = @"
         SELECT
-            r.Id, r.OrganizationId, r.UserId, r.SpaceId, r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
-            u.Id, u.OrganizationId, u.Email, u.FullName,
-            s.Id, s.OrganizationId, s.Name,
-            rr.Id, rr.ReservationId, rr.ResourceId, rr.Quantity,
-            res.Id, res.OrganizationId, res.Name, res.Category
+            r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
+            r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
+            CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
+            u.Id, u.OrganizationId, u.Email, u.FullName
         FROM Reservations r
         INNER JOIN Users u ON r.UserId = u.Id
-        LEFT JOIN Spaces s ON r.SpaceId = s.Id
-        LEFT JOIN ReservationResources rr ON rr.ReservationId = r.Id
-        LEFT JOIN Resources res ON rr.ResourceId = res.Id";
+        LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
+        LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id";
 
-    private async Task<List<Reservation>> QueryAggregatedAsync(SqlConnection conn, string sql, object parameters)
+    private static Reservation Map(Reservation r, User u)
     {
-        var seen = new Dictionary<int, Reservation>();
-        var ordered = new List<Reservation>();
-
-        await conn.QueryAsync<Reservation, User, Space, ReservationResource, Resource, Reservation>(
-            sql,
-            (r, u, s, rr, res) =>
-            {
-                if (!seen.TryGetValue(r.Id, out var reservation))
-                {
-                    reservation = r;
-                    reservation.User = u;
-                    reservation.Space = s;
-                    reservation.ReservationResources = new List<ReservationResource>();
-                    seen[r.Id] = reservation;
-                    ordered.Add(reservation);
-                }
-
-                if (rr != null)
-                {
-                    rr.Resource = res!;
-                    reservation.ReservationResources.Add(rr);
-                }
-
-                return reservation;
-            },
-            parameters,
-            splitOn: "Id,Id,Id,Id");
-
-        return ordered;
+        r.User = u;
+        return r;
     }
 
     public async Task<Reservation?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var list = await QueryAggregatedAsync(
-            conn,
-            $"{SelectWithEverything} WHERE r.Id = @Id AND r.OrganizationId = @OrgId",
-            new { Id = id, OrgId = organizationId });
+        var rows = await conn.QueryAsync<Reservation, User, Reservation>(
+            $"{SelectWithUserAndTarget} WHERE r.Id = @Id AND r.OrganizationId = @OrgId",
+            Map,
+            new { Id = id, OrgId = organizationId },
+            splitOn: "Id");
 
-        return list.FirstOrDefault();
+        return rows.FirstOrDefault();
     }
 
     public async Task<IEnumerable<Reservation>> GetAllByOrganizationAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        return await QueryAggregatedAsync(
-            conn,
-            $"{SelectWithEverything} WHERE r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
-            new { OrgId = organizationId });
+        return await conn.QueryAsync<Reservation, User, Reservation>(
+            $"{SelectWithUserAndTarget} WHERE r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
+            Map,
+            new { OrgId = organizationId },
+            splitOn: "Id");
     }
 
     public async Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId)
     {
         using var conn = CreateConnection();
-        return await QueryAggregatedAsync(
-            conn,
-            $"{SelectWithEverything} WHERE r.UserId = @UserId AND r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
-            new { UserId = userId, OrgId = organizationId });
+        return await conn.QueryAsync<Reservation, User, Reservation>(
+            $"{SelectWithUserAndTarget} WHERE r.UserId = @UserId AND r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
+            Map,
+            new { UserId = userId, OrgId = organizationId },
+            splitOn: "Id");
     }
 
-    public async Task<bool> HasOverlapAsync(int spaceId, DateTime start, DateTime end, int? excludeReservationId = null)
+    public async Task<bool> HasSpaceOverlapAsync(int spaceId, DateTime start, DateTime end, int? excludeReservationId = null)
     {
         using var conn = CreateConnection();
         var count = await conn.ExecuteScalarAsync<int>(@"
             SELECT COUNT(1)
             FROM Reservations
-            WHERE SpaceId = @SpaceId
+            WHERE Type = 'Space'
+              AND TargetId = @SpaceId
               AND Status IN ('Pending', 'Confirmed')
               AND StartTime < @EndTime
               AND EndTime > @StartTime
@@ -108,37 +84,33 @@ public class ReservationRepository : IReservationRepository
         return count > 0;
     }
 
-    public async Task<int> CreateAsync(Reservation reservation, IEnumerable<ReservationResource> resources)
+    public async Task<int> GetReservedQuantityAsync(int resourceId, DateTime start, DateTime end, int? excludeReservationId = null)
     {
         using var conn = CreateConnection();
-        await conn.OpenAsync();
-        using var tx = conn.BeginTransaction();
+        var sum = await conn.ExecuteScalarAsync<int?>(@"
+            SELECT SUM(Quantity)
+            FROM Reservations
+            WHERE Type = 'Resource'
+              AND TargetId = @ResourceId
+              AND Status IN ('Pending', 'Confirmed')
+              AND StartTime < @EndTime
+              AND EndTime > @StartTime
+              AND (@ExcludeId IS NULL OR Id <> @ExcludeId)",
+            new { ResourceId = resourceId, StartTime = start, EndTime = end, ExcludeId = excludeReservationId });
 
-        try
-        {
-            var reservationId = await conn.ExecuteScalarAsync<int>(@"
-                INSERT INTO Reservations (OrganizationId, UserId, SpaceId, StartTime, EndTime, Purpose, Status)
-                OUTPUT INSERTED.Id
-                VALUES (@OrganizationId, @UserId, @SpaceId, @StartTime, @EndTime, @Purpose, @Status)",
-                reservation, tx);
+        return sum ?? 0;
+    }
 
-            foreach (var r in resources)
-            {
-                r.ReservationId = reservationId;
-                await conn.ExecuteAsync(@"
-                    INSERT INTO ReservationResources (ReservationId, ResourceId, Quantity)
-                    VALUES (@ReservationId, @ResourceId, @Quantity)",
-                    r, tx);
-            }
-
-            tx.Commit();
-            return reservationId;
-        }
-        catch
-        {
-            tx.Rollback();
-            throw;
-        }
+    public async Task<int> CreateAsync(Reservation reservation)
+    {
+        using var conn = CreateConnection();
+        return await conn.ExecuteScalarAsync<int>(@"
+            INSERT INTO Reservations
+                (OrganizationId, UserId, Type, TargetId, Quantity, StartTime, EndTime, Purpose, Status)
+            OUTPUT INSERTED.Id
+            VALUES
+                (@OrganizationId, @UserId, @Type, @TargetId, @Quantity, @StartTime, @EndTime, @Purpose, @Status)",
+            reservation);
     }
 
     public async Task<bool> UpdateStatusAsync(int id, string status, int organizationId)

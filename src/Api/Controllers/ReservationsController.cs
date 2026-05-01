@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
 using Domain.Entities;
+using Domain.Enums;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -45,19 +46,15 @@ public class ReservationsController : ControllerBase
         Id = r.Id,
         UserId = r.UserId,
         UserFullName = r.User?.FullName,
-        SpaceId = r.SpaceId,
-        SpaceName = r.Space?.Name,
+        Type = r.Type,
+        TargetId = r.TargetId,
+        TargetName = r.TargetName,
+        Quantity = r.Quantity,
         StartTime = r.StartTime,
         EndTime = r.EndTime,
         Purpose = r.Purpose,
         Status = r.Status,
-        CreatedAt = r.CreatedAt,
-        Resources = r.ReservationResources.Select(rr => new ReservationResourceDto
-        {
-            ResourceId = rr.ResourceId,
-            ResourceName = rr.Resource?.Name,
-            Quantity = rr.Quantity
-        }).ToList()
+        CreatedAt = r.CreatedAt
     };
 
     [HttpGet]
@@ -96,59 +93,67 @@ public class ReservationsController : ControllerBase
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.SpaceId == null && (dto.Resources == null || dto.Resources.Count == 0))
-            return BadRequest(new { message = "Debe especificar un espacio o al menos un recurso." });
+        bool requiresApproval;
 
-        bool requiresApproval = false;
-
-        if (dto.SpaceId.HasValue)
+        if (dto.Type == ReservationType.Space)
         {
-            var space = await _spaceRepo.GetByIdAsync(dto.SpaceId.Value, orgId);
+            if (dto.Quantity != null)
+                return BadRequest(new { message = "Las reservas de espacio no llevan cantidad." });
+
+            var space = await _spaceRepo.GetByIdAsync(dto.TargetId, orgId);
             if (space == null)
                 return BadRequest(new { message = "Espacio no encontrado." });
 
-            if (await _reservationRepo.HasOverlapAsync(dto.SpaceId.Value, dto.StartTime, dto.EndTime))
+            if (await _reservationRepo.HasSpaceOverlapAsync(dto.TargetId, dto.StartTime, dto.EndTime))
                 return Conflict(new { message = "El espacio ya está reservado en ese horario." });
 
-            if (space.RequiresApproval)
-                requiresApproval = true;
+            requiresApproval = space.RequiresApproval;
         }
-
-        var resources = new List<ReservationResource>();
-        foreach (var r in dto.Resources ?? new List<CreateReservationResourceDto>())
+        else if (dto.Type == ReservationType.Resource)
         {
-            var resource = await _resourceRepo.GetByIdAsync(r.ResourceId, orgId);
-            if (resource == null)
-                return BadRequest(new { message = $"Recurso {r.ResourceId} no encontrado." });
-
-            if (r.Quantity <= 0)
+            if (dto.Quantity == null || dto.Quantity <= 0)
                 return BadRequest(new { message = "La cantidad debe ser mayor a cero." });
 
-            if (r.Quantity > resource.Quantity)
-                return BadRequest(new { message = $"Cantidad solicitada excede lo disponible para {resource.Name}." });
+            var resource = await _resourceRepo.GetByIdAsync(dto.TargetId, orgId);
+            if (resource == null)
+                return BadRequest(new { message = "Recurso no encontrado." });
 
-            if (resource.RequiresApproval)
-                requiresApproval = true;
+            if (dto.Quantity > resource.Quantity)
+                return BadRequest(new { message = $"Cantidad solicitada excede el total de {resource.Name}." });
 
-            resources.Add(new ReservationResource
+            var alreadyReserved = await _reservationRepo.GetReservedQuantityAsync(
+                dto.TargetId, dto.StartTime, dto.EndTime);
+
+            if (alreadyReserved + dto.Quantity.Value > resource.Quantity)
             {
-                ResourceId = r.ResourceId,
-                Quantity = r.Quantity
-            });
+                var available = resource.Quantity - alreadyReserved;
+                return Conflict(new
+                {
+                    message = $"No hay suficiente stock de {resource.Name} en ese horario. Disponible: {available}."
+                });
+            }
+
+            requiresApproval = resource.RequiresApproval;
+        }
+        else
+        {
+            return BadRequest(new { message = "Tipo de reserva inválido." });
         }
 
         var reservation = new Reservation
         {
             OrganizationId = orgId,
             UserId = userId,
-            SpaceId = dto.SpaceId,
+            Type = dto.Type,
+            TargetId = dto.TargetId,
+            Quantity = dto.Type == ReservationType.Resource ? dto.Quantity : null,
             StartTime = dto.StartTime,
             EndTime = dto.EndTime,
             Purpose = dto.Purpose,
             Status = requiresApproval ? "Pending" : "Confirmed"
         };
 
-        var id = await _reservationRepo.CreateAsync(reservation, resources);
+        var id = await _reservationRepo.CreateAsync(reservation);
 
         if (requiresApproval)
         {
