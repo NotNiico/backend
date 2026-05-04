@@ -3,7 +3,6 @@ namespace Infrastructure.Repositories;
 using Application.Interfaces;
 using Dapper;
 using Domain.Entities;
-using Domain.Enums;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 
@@ -110,7 +109,18 @@ public class ReservationRepository : IReservationRepository
             OUTPUT INSERTED.Id
             VALUES
                 (@OrganizationId, @UserId, @Type, @TargetId, @Quantity, @StartTime, @EndTime, @Purpose, @Status)",
-            reservation);
+            new
+            {
+                reservation.OrganizationId,
+                reservation.UserId,
+                Type = reservation.Type.ToString(),
+                reservation.TargetId,
+                reservation.Quantity,
+                reservation.StartTime,
+                reservation.EndTime,
+                reservation.Purpose,
+                reservation.Status
+            });
     }
 
     public async Task<bool> UpdateStatusAsync(int id, string status, int organizationId)
