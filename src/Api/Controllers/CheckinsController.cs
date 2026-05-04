@@ -71,6 +71,16 @@ public class CheckinsController : ControllerBase
         if (checkin.CheckedInAt != null)
             return Conflict(new { message = "El check-in ya fue realizado.", checkedInAt = checkin.CheckedInAt });
 
+        var reservation = await _reservationRepo.GetByIdAsync(checkin.ReservationId, orgId);
+        if (reservation == null || reservation.Status != "Confirmed")
+            return BadRequest(new { message = "La reserva no está confirmada." });
+
+        if (DateTime.UtcNow < reservation.StartTime.AddMinutes(-15))
+            return BadRequest(new { message = "El check-in solo está disponible 15 minutos antes del inicio." });
+
+        if (DateTime.UtcNow > reservation.EndTime)
+            return BadRequest(new { message = "La reserva ya finalizó." });
+
         var ok = await _checkinRepo.MarkCheckedInAsync(checkin.Id);
         if (!ok)
             return Conflict(new { message = "No se pudo registrar el check-in." });
