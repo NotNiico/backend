@@ -3,6 +3,7 @@ namespace Infrastructure.Repositories;
 using Application.Interfaces;
 using Dapper;
 using Domain.Entities;
+using Domain.Enums;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 
@@ -98,6 +99,24 @@ public class ReservationRepository : IReservationRepository
             new { ResourceId = resourceId, StartTime = start, EndTime = end, ExcludeId = excludeReservationId });
 
         return sum ?? 0;
+    }
+
+    public async Task<IEnumerable<Reservation>> GetActiveByTargetInRangeAsync(
+        ReservationType type, int targetId, DateTime from, DateTime to, int organizationId)
+    {
+        using var conn = CreateConnection();
+        return await conn.QueryAsync<Reservation>(@"
+            SELECT Id, OrganizationId, UserId, Type, TargetId, Quantity,
+                   StartTime, EndTime, Purpose, Status, CreatedAt
+            FROM Reservations
+            WHERE Type = @Type
+              AND TargetId = @TargetId
+              AND OrganizationId = @OrgId
+              AND Status IN ('Pending', 'Confirmed')
+              AND StartTime < @To
+              AND EndTime > @From
+            ORDER BY StartTime",
+            new { Type = type.ToString(), TargetId = targetId, OrgId = organizationId, From = from, To = to });
     }
 
     public async Task<int> CreateAsync(Reservation reservation)

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
 using Domain.Entities;
+using Domain.Enums;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -12,10 +13,12 @@ using Domain.Entities;
 public class ResourcesController : ControllerBase
 {
     private readonly IResourceRepository _resourceRepo;
+    private readonly IReservationRepository _reservationRepo;
 
-    public ResourcesController(IResourceRepository resourceRepo)
+    public ResourcesController(IResourceRepository resourceRepo, IReservationRepository reservationRepo)
     {
         _resourceRepo = resourceRepo;
+        _reservationRepo = reservationRepo;
     }
 
     private int GetOrganizationId()
@@ -109,5 +112,40 @@ public class ResourcesController : ControllerBase
             return NotFound(new { message = "Recurso no encontrado." });
 
         return Ok(new { message = "Recurso eliminado." });
+    }
+
+    [HttpGet("{id}/availability")]
+    public async Task<IActionResult> GetAvailability(int id, [FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var orgId = GetOrganizationId();
+
+        if (from >= to)
+            return BadRequest(new { message = "El parámetro 'from' debe ser anterior a 'to'." });
+
+        if ((to - from).TotalDays > 90)
+            return BadRequest(new { message = "El rango máximo permitido es de 90 días." });
+
+        var resource = await _resourceRepo.GetByIdAsync(id, orgId);
+        if (resource == null)
+            return NotFound(new { message = "Recurso no encontrado." });
+
+        var reservations = await _reservationRepo.GetActiveByTargetInRangeAsync(
+            ReservationType.Resource, id, from, to, orgId);
+
+        return Ok(new ResourceAvailabilityDto
+        {
+            ResourceId = id,
+            TotalQuantity = resource.Quantity,
+            From = from,
+            To = to,
+            BusySlots = reservations.Select(r => new BusySlotDto
+            {
+                ReservationId = r.Id,
+                StartTime = r.StartTime,
+                EndTime = r.EndTime,
+                Status = r.Status,
+                Quantity = r.Quantity
+            }).ToList()
+        });
     }
 }

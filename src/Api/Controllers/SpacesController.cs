@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
 using Domain.Entities;
+using Domain.Enums;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -13,10 +14,12 @@ using Domain.Entities;
 public class SpacesController : ControllerBase
 {
     private readonly ISpaceRepository _spaceRepo;
+    private readonly IReservationRepository _reservationRepo;
 
-    public SpacesController(ISpaceRepository spaceRepo)
+    public SpacesController(ISpaceRepository spaceRepo, IReservationRepository reservationRepo)
     {
         _spaceRepo = spaceRepo;
+        _reservationRepo = reservationRepo;
     }
 
     private int GetOrganizationId()
@@ -146,5 +149,39 @@ public class SpacesController : ControllerBase
             return NotFound(new { message = "Espacio no encontrado." });
 
         return Ok(new { message = "Espacio eliminado." });
+    }
+
+    [HttpGet("{id}/availability")]
+    public async Task<IActionResult> GetAvailability(int id, [FromQuery] DateTime from, [FromQuery] DateTime to)
+    {
+        var orgId = GetOrganizationId();
+
+        if (from >= to)
+            return BadRequest(new { message = "El parámetro 'from' debe ser anterior a 'to'." });
+
+        if ((to - from).TotalDays > 90)
+            return BadRequest(new { message = "El rango máximo permitido es de 90 días." });
+
+        var space = await _spaceRepo.GetByIdAsync(id, orgId);
+        if (space == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        var reservations = await _reservationRepo.GetActiveByTargetInRangeAsync(
+            ReservationType.Space, id, from, to, orgId);
+
+        return Ok(new SpaceAvailabilityDto
+        {
+            SpaceId = id,
+            From = from,
+            To = to,
+            BusySlots = reservations.Select(r => new BusySlotDto
+            {
+                ReservationId = r.Id,
+                StartTime = r.StartTime,
+                EndTime = r.EndTime,
+                Status = r.Status,
+                Quantity = null
+            }).ToList()
+        });
     }
 }

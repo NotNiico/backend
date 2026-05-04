@@ -10,6 +10,7 @@ public interface IReservationRepository
     Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId);
     Task<bool> HasSpaceOverlapAsync(int spaceId, DateTime start, DateTime end, int? excludeReservationId = null);
     Task<int> GetReservedQuantityAsync(int resourceId, DateTime start, DateTime end, int? excludeReservationId = null);
+    Task<IEnumerable<Reservation>> GetActiveByTargetInRangeAsync(ReservationType type, int targetId, DateTime from, DateTime to, int organizationId);
     Task<int> CreateAsync(Reservation reservation);
     Task<bool> UpdateStatusAsync(int id, string status, int organizationId);
     Task<bool> DeleteAsync(int id, int organizationId);
