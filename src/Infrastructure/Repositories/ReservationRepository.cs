@@ -67,6 +67,40 @@ public class ReservationRepository : IReservationRepository
             splitOn: "Id");
     }
 
+    public async Task<IEnumerable<Reservation>> GetFilteredAsync(
+        int organizationId, int? userId, string? status, DateTime? from, DateTime? to, ReservationType? type)
+    {
+        var sql = $"{SelectWithUserAndTarget} WHERE r.OrganizationId = @OrgId";
+
+        if (userId.HasValue)
+            sql += " AND r.UserId = @UserId";
+        if (!string.IsNullOrEmpty(status))
+            sql += " AND r.Status = @Status";
+        if (from.HasValue)
+            sql += " AND r.EndTime > @From";
+        if (to.HasValue)
+            sql += " AND r.StartTime < @To";
+        if (type.HasValue)
+            sql += " AND r.Type = @Type";
+
+        sql += " ORDER BY r.StartTime DESC, r.Id";
+
+        using var conn = CreateConnection();
+        return await conn.QueryAsync<Reservation, User, Reservation>(
+            sql,
+            Map,
+            new
+            {
+                OrgId = organizationId,
+                UserId = userId,
+                Status = status,
+                From = from,
+                To = to,
+                Type = type.HasValue ? type.Value.ToString() : null
+            },
+            splitOn: "Id");
+    }
+
     public async Task<bool> HasSpaceOverlapAsync(int spaceId, DateTime start, DateTime end, int? excludeReservationId = null)
     {
         using var conn = CreateConnection();

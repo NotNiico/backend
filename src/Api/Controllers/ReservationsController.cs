@@ -58,14 +58,16 @@ public class ReservationsController : ControllerBase
     };
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll(
+        [FromQuery] string? status,
+        [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to,
+        [FromQuery] ReservationType? type)
     {
         var orgId = GetOrganizationId();
+        int? userId = IsAdmin() ? null : GetUserId();
 
-        var reservations = IsAdmin()
-            ? await _reservationRepo.GetAllByOrganizationAsync(orgId)
-            : await _reservationRepo.GetAllByUserAsync(GetUserId(), orgId);
-
+        var reservations = await _reservationRepo.GetFilteredAsync(orgId, userId, status, from, to, type);
         return Ok(reservations.Select(ToDto));
     }
 
