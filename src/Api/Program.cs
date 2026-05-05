@@ -22,6 +22,7 @@ builder.Services.AddScoped<IReservationRepository, ReservationRepository>();
 builder.Services.AddScoped<IApprovalRepository, ApprovalRepository>();
 builder.Services.AddScoped<ICheckinRepository, CheckinRepository>();
 builder.Services.AddScoped<ICoworkingRateRepository, CoworkingRateRepository>();
+builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
