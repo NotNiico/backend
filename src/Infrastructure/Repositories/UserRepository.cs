@@ -78,6 +78,16 @@ public class UserRepository : IUserRepository
         return rows > 0;
     }
 
+    public async Task<bool> UpdatePasswordAsync(int id, string passwordHash)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(
+            "UPDATE Users SET PasswordHash = @Hash WHERE Id = @Id",
+            new { Id = id, Hash = passwordHash });
+
+        return rows > 0;
+    }
+
     public async Task<bool> DeleteAsync(int id)
     {
         using var conn = CreateConnection();

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.Interfaces;
+using BCrypt.Net;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -37,6 +38,50 @@ public class UsersController : ControllerBase
         IsActive = u.IsActive,
         CreatedAt = u.CreatedAt
     };
+
+    [HttpGet("me")]
+    public async Task<IActionResult> GetMe()
+    {
+        var user = await _userRepo.GetByIdAsync(GetUserId());
+        if (user == null) return NotFound();
+        return Ok(ToDto(user));
+    }
+
+    [HttpPut("me")]
+    public async Task<IActionResult> UpdateMe([FromBody] UpdateProfileDto dto)
+    {
+        var userId = GetUserId();
+        var user = await _userRepo.GetByIdAsync(userId);
+        if (user == null) return NotFound();
+
+        if (!string.Equals(user.Email, dto.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            var existing = await _userRepo.GetByEmailAsync(dto.Email);
+            if (existing != null && existing.Id != userId)
+                return Conflict(new { message = "El email ya está en uso." });
+        }
+
+        user.FullName = dto.FullName;
+        user.Email = dto.Email;
+        await _userRepo.UpdateAsync(user);
+        return Ok(new { message = "Perfil actualizado." });
+    }
+
+    [HttpPut("me/password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
+    {
+        var user = await _userRepo.GetByIdAsync(GetUserId());
+        if (user == null) return NotFound();
+
+        if (!BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+            return BadRequest(new { message = "La contraseña actual es incorrecta." });
+
+        if (dto.NewPassword.Length < 6)
+            return BadRequest(new { message = "La nueva contraseña debe tener al menos 6 caracteres." });
+
+        await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.HashPassword(dto.NewPassword));
+        return Ok(new { message = "Contraseña actualizada." });
+    }
 
     [HttpGet]
     [Authorize(Roles = "Administrador")]

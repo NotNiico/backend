@@ -9,5 +9,6 @@ public interface IUserRepository
     Task<IEnumerable<User>> GetAllByOrganizationAsync(int organizationId);
     Task<int> CreateAsync(User user);
     Task<bool> UpdateAsync(User user);
+    Task<bool> UpdatePasswordAsync(int id, string passwordHash);
     Task<bool> DeleteAsync(int id);
 }
