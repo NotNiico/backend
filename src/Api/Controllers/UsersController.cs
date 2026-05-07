@@ -85,10 +85,20 @@ public class UsersController : ControllerBase
 
     [HttpGet]
     [Authorize(Roles = "Administrador")]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
-        var users = await _userRepo.GetAllByOrganizationAsync(GetOrganizationId());
-        return Ok(users.Select(ToDto));
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+        var result = await _userRepo.GetAllByOrganizationAsync(GetOrganizationId(), page, pageSize);
+        return Ok(new
+        {
+            result.Page,
+            result.PageSize,
+            result.TotalCount,
+            result.TotalPages,
+            Items = result.Items.Select(ToDto)
+        });
     }
 
     [HttpGet("{id}")]

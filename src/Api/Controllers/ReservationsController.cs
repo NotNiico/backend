@@ -62,13 +62,25 @@ public class ReservationsController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
-        [FromQuery] ReservationType? type)
+        [FromQuery] ReservationType? type,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
     {
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
         var orgId = GetOrganizationId();
         int? userId = IsAdmin() ? null : GetUserId();
 
-        var reservations = await _reservationRepo.GetFilteredAsync(orgId, userId, status, from, to, type);
-        return Ok(reservations.Select(ToDto));
+        var result = await _reservationRepo.GetFilteredAsync(orgId, userId, status, from, to, type, page, pageSize);
+        return Ok(new
+        {
+            result.Page,
+            result.PageSize,
+            result.TotalCount,
+            result.TotalPages,
+            Items = result.Items.Select(ToDto)
+        });
     }
 
     [HttpGet("{id}")]

@@ -1,5 +1,6 @@
 namespace Infrastructure.Repositories;
 
+using Application.DTOs;
 using Application.Interfaces;
 using Dapper;
 using Domain.Entities;
@@ -48,14 +49,22 @@ public class UserRepository : IUserRepository
         return users.FirstOrDefault();
     }
 
-    public async Task<IEnumerable<User>> GetAllByOrganizationAsync(int organizationId)
+    public async Task<PagedResult<User>> GetAllByOrganizationAsync(int organizationId, int page, int pageSize)
     {
+        var p = new { OrgId = organizationId, Offset = (page - 1) * pageSize, PageSize = pageSize };
+
         using var conn = CreateConnection();
-        return await conn.QueryAsync<User, Role, User>(
-            $"{SelectUserWithRole} WHERE u.OrganizationId = @OrgId ORDER BY u.FullName",
+        var total = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM Users u WHERE u.OrganizationId = @OrgId", p);
+
+        var items = (await conn.QueryAsync<User, Role, User>(
+            $"{SelectUserWithRole} WHERE u.OrganizationId = @OrgId ORDER BY u.FullName " +
+            "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
             (u, r) => { u.Role = r; return u; },
-            new { OrgId = organizationId },
-            splitOn: "Id");
+            p,
+            splitOn: "Id")).ToList();
+
+        return new PagedResult<User> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
     public async Task<int> CreateAsync(User user)

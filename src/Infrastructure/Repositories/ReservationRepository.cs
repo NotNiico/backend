@@ -1,5 +1,6 @@
 namespace Infrastructure.Repositories;
 
+using Application.DTOs;
 using Application.Interfaces;
 using Dapper;
 using Domain.Entities;
@@ -67,38 +68,45 @@ public class ReservationRepository : IReservationRepository
             splitOn: "Id");
     }
 
-    public async Task<IEnumerable<Reservation>> GetFilteredAsync(
-        int organizationId, int? userId, string? status, DateTime? from, DateTime? to, ReservationType? type)
+    public async Task<PagedResult<Reservation>> GetFilteredAsync(
+        int organizationId, int? userId, string? status, DateTime? from, DateTime? to, ReservationType? type,
+        int page, int pageSize)
     {
-        var sql = $"{SelectWithUserAndTarget} WHERE r.OrganizationId = @OrgId";
+        var where = "WHERE r.OrganizationId = @OrgId";
 
-        if (userId.HasValue)
-            sql += " AND r.UserId = @UserId";
-        if (!string.IsNullOrEmpty(status))
-            sql += " AND r.Status = @Status";
-        if (from.HasValue)
-            sql += " AND r.EndTime > @From";
-        if (to.HasValue)
-            sql += " AND r.StartTime < @To";
-        if (type.HasValue)
-            sql += " AND r.Type = @Type";
+        if (userId.HasValue)        where += " AND r.UserId = @UserId";
+        if (!string.IsNullOrEmpty(status)) where += " AND r.Status = @Status";
+        if (from.HasValue)          where += " AND r.EndTime > @From";
+        if (to.HasValue)            where += " AND r.StartTime < @To";
+        if (type.HasValue)          where += " AND r.Type = @Type";
 
-        sql += " ORDER BY r.StartTime DESC, r.Id";
+        var p = new
+        {
+            OrgId = organizationId,
+            UserId = userId,
+            Status = status,
+            From = from,
+            To = to,
+            Type = type.HasValue ? type.Value.ToString() : null,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
+
+        var countSql = $"SELECT COUNT(*) FROM Reservations r {where}";
+        var dataSql  = $"{SelectWithUserAndTarget} {where} ORDER BY r.StartTime DESC, r.Id " +
+                       "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Reservation>(
-            sql,
-            Map,
-            new
-            {
-                OrgId = organizationId,
-                UserId = userId,
-                Status = status,
-                From = from,
-                To = to,
-                Type = type.HasValue ? type.Value.ToString() : null
-            },
-            splitOn: "Id");
+        var total = await conn.ExecuteScalarAsync<int>(countSql, p);
+        var items = (await conn.QueryAsync<Reservation, User, Reservation>(dataSql, Map, p, splitOn: "Id")).ToList();
+
+        return new PagedResult<Reservation>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = total
+        };
     }
 
     public async Task<bool> HasSpaceOverlapAsync(int spaceId, DateTime start, DateTime end, int? excludeReservationId = null)

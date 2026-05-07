@@ -1,5 +1,6 @@
 namespace Infrastructure.Repositories;
 
+using Application.DTOs;
 using Application.Interfaces;
 using Dapper;
 using Domain.Entities;
@@ -53,19 +54,24 @@ public class ApprovalRepository : IApprovalRepository
         return rows.FirstOrDefault();
     }
 
-    public async Task<IEnumerable<Approval>> GetAllByOrganizationAsync(int organizationId, string? status = null)
+    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, int page, int pageSize)
     {
-        using var conn = CreateConnection();
-        var sql = $"{SelectWithApprover} WHERE a.OrganizationId = @OrgId";
+        var where = "WHERE a.OrganizationId = @OrgId";
         if (!string.IsNullOrEmpty(status))
-            sql += " AND a.Status = @Status";
-        sql += " ORDER BY a.CreatedAt DESC";
+            where += " AND a.Status = @Status";
 
-        return await conn.QueryAsync<Approval, User, Approval>(
-            sql,
-            Map,
-            new { OrgId = organizationId, Status = status },
-            splitOn: "Id");
+        var p = new { OrgId = organizationId, Status = status, Offset = (page - 1) * pageSize, PageSize = pageSize };
+
+        using var conn = CreateConnection();
+        var total = await conn.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) FROM Approvals a {where}", p);
+
+        var items = (await conn.QueryAsync<Approval, User, Approval>(
+            $"{SelectWithApprover} {where} ORDER BY a.CreatedAt DESC " +
+            "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
+            Map, p, splitOn: "Id")).ToList();
+
+        return new PagedResult<Approval> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
     public async Task<int> CreateAsync(Approval approval)

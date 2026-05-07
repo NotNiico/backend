@@ -1,12 +1,13 @@
 namespace Application.Interfaces;
 
+using Application.DTOs;
 using Domain.Entities;
 
 public interface IUserRepository
 {
     Task<User?> GetByIdAsync(int id);
     Task<User?> GetByEmailAsync(string email);
-    Task<IEnumerable<User>> GetAllByOrganizationAsync(int organizationId);
+    Task<PagedResult<User>> GetAllByOrganizationAsync(int organizationId, int page, int pageSize);
     Task<int> CreateAsync(User user);
     Task<bool> UpdateAsync(User user);
     Task<bool> UpdatePasswordAsync(int id, string passwordHash);

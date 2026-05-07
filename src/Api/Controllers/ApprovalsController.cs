@@ -45,11 +45,23 @@ public class ApprovalsController : ControllerBase
     };
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? status)
+    public async Task<IActionResult> GetAll(
+        [FromQuery] string? status,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var orgId = GetOrganizationId();
-        var approvals = await _approvalRepo.GetAllByOrganizationAsync(orgId, status);
-        return Ok(approvals.Select(ToDto));
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+        var result = await _approvalRepo.GetAllByOrganizationAsync(GetOrganizationId(), status, page, pageSize);
+        return Ok(new
+        {
+            result.Page,
+            result.PageSize,
+            result.TotalCount,
+            result.TotalPages,
+            Items = result.Items.Select(ToDto)
+        });
     }
 
     [HttpGet("{id}")]
