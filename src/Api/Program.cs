@@ -4,6 +4,7 @@ using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Api.Middleware;
 using Application.Interfaces;
 using Domain.Enums;
 using Infrastructure.Auth;
@@ -23,6 +24,7 @@ builder.Services.AddScoped<IApprovalRepository, ApprovalRepository>();
 builder.Services.AddScoped<ICheckinRepository, CheckinRepository>();
 builder.Services.AddScoped<ICoworkingRateRepository, CoworkingRateRepository>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
+builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
@@ -93,6 +95,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseCors("AllowFrontend");
 app.UseAuthentication();  // <-- ANTES de Authorization
 app.UseAuthorization();
