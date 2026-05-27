@@ -60,7 +60,6 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("logout")]
-    [Authorize]
     public async Task<IActionResult> Logout([FromBody] RefreshDto dto)
     {
         await _authService.LogoutAsync(dto.RefreshToken);

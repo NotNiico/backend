@@ -76,9 +76,6 @@ public class UsersController : ControllerBase
         if (!BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
             return BadRequest(new { message = "La contraseña actual es incorrecta." });
 
-        if (dto.NewPassword.Length < 6)
-            return BadRequest(new { message = "La nueva contraseña debe tener al menos 6 caracteres." });
-
         await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.HashPassword(dto.NewPassword));
         return Ok(new { message = "Contraseña actualizada." });
     }
