@@ -3,26 +3,33 @@ namespace Infrastructure.Auth;
 using Application.DTOs.Auth;
 using Application.Interfaces;
 using Domain.Entities;
+using Microsoft.Extensions.Configuration;
 
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepo;
     private readonly IJwtService _jwtService;
+    private readonly IRefreshTokenRepository _refreshTokenRepo;
+    private readonly IConfiguration _config;
 
-    public AuthService(IUserRepository userRepo, IJwtService jwtService)
+    public AuthService(
+        IUserRepository userRepo,
+        IJwtService jwtService,
+        IRefreshTokenRepository refreshTokenRepo,
+        IConfiguration config)
     {
         _userRepo = userRepo;
         _jwtService = jwtService;
+        _refreshTokenRepo = refreshTokenRepo;
+        _config = config;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
     {
-        // Verificar que el email no exista
         var existing = await _userRepo.GetByEmailAsync(dto.Email);
         if (existing != null)
             throw new Exception("Ya existe un usuario con ese email.");
 
-        // Crear el usuario con password hasheado
         var user = new User
         {
             OrganizationId = dto.OrganizationId,
@@ -33,18 +40,9 @@ public class AuthService : IAuthService
         };
 
         var userId = await _userRepo.CreateAsync(user);
-
-        // Recuperar el usuario completo (con rol)
         var created = await _userRepo.GetByIdAsync(userId);
 
-        return new AuthResponseDto
-        {
-            UserId = created!.Id,
-            FullName = created.FullName,
-            Email = created.Email,
-            Role = created.Role.Name,
-            Token = _jwtService.GenerateToken(created)
-        };
+        return await BuildResponseAsync(created!);
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
@@ -57,14 +55,28 @@ public class AuthService : IAuthService
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             throw new Exception("Credenciales inválidas.");
 
-        return new AuthResponseDto
-        {
-            UserId = user.Id,
-            FullName = user.FullName,
-            Email = user.Email,
-            Role = user.Role.Name,
-            Token = _jwtService.GenerateToken(user)
-        };
+        return await BuildResponseAsync(user);
+    }
+
+    public async Task<AuthResponseDto> RefreshAsync(string refreshToken)
+    {
+        var stored = await _refreshTokenRepo.GetByTokenAsync(refreshToken);
+
+        if (stored == null || stored.IsRevoked || stored.ExpiresAt < DateTime.UtcNow)
+            throw new Exception("Refresh token inválido o expirado.");
+
+        var user = await _userRepo.GetByIdAsync(stored.UserId);
+        if (user == null || !user.IsActive)
+            throw new Exception("Usuario no encontrado o inactivo.");
+
+        await _refreshTokenRepo.RevokeAsync(refreshToken);
+
+        return await BuildResponseAsync(user);
+    }
+
+    public async Task LogoutAsync(string refreshToken)
+    {
+        await _refreshTokenRepo.RevokeAsync(refreshToken);
     }
 
     public async Task<UserDto?> GetCurrentUserAsync(int userId)
@@ -81,6 +93,29 @@ public class AuthService : IAuthService
             OrganizationId = user.OrganizationId,
             IsActive = user.IsActive,
             CreatedAt = user.CreatedAt
+        };
+    }
+
+    private async Task<AuthResponseDto> BuildResponseAsync(User user)
+    {
+        var expiryDays = int.Parse(_config["Jwt:RefreshTokenExpiryDays"] ?? "7");
+        var rawToken = _jwtService.GenerateRefreshToken();
+
+        await _refreshTokenRepo.CreateAsync(new RefreshToken
+        {
+            UserId = user.Id,
+            Token = rawToken,
+            ExpiresAt = DateTime.UtcNow.AddDays(expiryDays)
+        });
+
+        return new AuthResponseDto
+        {
+            UserId = user.Id,
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = user.Role.Name,
+            Token = _jwtService.GenerateToken(user),
+            RefreshToken = rawToken
         };
     }
 }
