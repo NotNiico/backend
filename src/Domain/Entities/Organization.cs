@@ -1,6 +1,5 @@
 namespace Domain.Entities;
 
-
 public class Organization
 {
     public int Id { get; set; }
@@ -8,6 +7,8 @@ public class Organization
     public string Type { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
     public bool IsActive { get; set; }
+    public bool CoworkingPublicEnabled { get; set; }
+    public int UserCount { get; set; }
 
     public ICollection<User> Users { get; set; } = new List<User>();
     public ICollection<Space> Spaces { get; set; } = new List<Space>();
