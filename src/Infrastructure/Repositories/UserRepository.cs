@@ -20,7 +20,9 @@ public class UserRepository : IUserRepository
 
     private const string SelectUserWithRole = @"
         SELECT u.Id, u.OrganizationId, u.RoleId, u.Email, u.PasswordHash,
-               u.FullName, u.CreatedAt, u.IsActive,
+               u.FullName, u.CreatedAt, u.IsActive, u.MustChangePassword,
+               u.InvitationToken, u.InvitationTokenExpiry,
+               u.ResetToken, u.ResetTokenExpiry,
                r.Id, r.Name, r.Description
         FROM Users u
         INNER JOIN Roles r ON u.RoleId = r.Id";
@@ -49,6 +51,30 @@ public class UserRepository : IUserRepository
         return users.FirstOrDefault();
     }
 
+    public async Task<User?> GetByInvitationTokenAsync(string token)
+    {
+        using var conn = CreateConnection();
+        var users = await conn.QueryAsync<User, Role, User>(
+            $"{SelectUserWithRole} WHERE u.InvitationToken = @Token",
+            (u, r) => { u.Role = r; return u; },
+            new { Token = token },
+            splitOn: "Id");
+
+        return users.FirstOrDefault();
+    }
+
+    public async Task<User?> GetByResetTokenAsync(string token)
+    {
+        using var conn = CreateConnection();
+        var users = await conn.QueryAsync<User, Role, User>(
+            $"{SelectUserWithRole} WHERE u.ResetToken = @Token",
+            (u, r) => { u.Role = r; return u; },
+            new { Token = token },
+            splitOn: "Id");
+
+        return users.FirstOrDefault();
+    }
+
     public async Task<PagedResult<User>> GetAllByOrganizationAsync(int organizationId, int page, int pageSize)
     {
         var p = new { OrgId = organizationId, Offset = (page - 1) * pageSize, PageSize = pageSize };
@@ -71,9 +97,12 @@ public class UserRepository : IUserRepository
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Users (OrganizationId, RoleId, Email, PasswordHash, FullName, IsActive)
+            INSERT INTO Users (OrganizationId, RoleId, Email, PasswordHash, FullName, IsActive,
+                               MustChangePassword, InvitationToken, InvitationTokenExpiry)
             OUTPUT INSERTED.Id
-            VALUES (@OrganizationId, @RoleId, @Email, @PasswordHash, @FullName, 1)", user);
+            VALUES (@OrganizationId, @RoleId, @Email, @PasswordHash, @FullName, @IsActive,
+                    @MustChangePassword, @InvitationToken, @InvitationTokenExpiry)",
+            user);
     }
 
     public async Task<bool> UpdateAsync(User user)
@@ -97,13 +126,43 @@ public class UserRepository : IUserRepository
         return rows > 0;
     }
 
+    public async Task<bool> UpdateInvitationTokenAsync(int id, string? token, DateTime? expiry)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(
+            "UPDATE Users SET InvitationToken = @Token, InvitationTokenExpiry = @Expiry WHERE Id = @Id",
+            new { Id = id, Token = token, Expiry = expiry });
+        return rows > 0;
+    }
+
+    public async Task<bool> UpdateResetTokenAsync(int id, string? token, DateTime? expiry)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(
+            "UPDATE Users SET ResetToken = @Token, ResetTokenExpiry = @Expiry WHERE Id = @Id",
+            new { Id = id, Token = token, Expiry = expiry });
+        return rows > 0;
+    }
+
+    public async Task<bool> ActivateAsync(int id, string passwordHash)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(@"
+            UPDATE Users
+            SET IsActive = 1, PasswordHash = @Hash, MustChangePassword = 0,
+                InvitationToken = NULL, InvitationTokenExpiry = NULL
+            WHERE Id = @Id",
+            new { Id = id, Hash = passwordHash });
+        return rows > 0;
+    }
+
     public async Task<bool> DeleteAsync(int id)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(
             "UPDATE Users SET IsActive = 0 WHERE Id = @Id",
             new { Id = id });
-
+            
         return rows > 0;
     }
 }
