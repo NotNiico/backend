@@ -120,7 +120,7 @@ public class UserRepository : IUserRepository
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(
-            "UPDATE Users SET PasswordHash = @Hash WHERE Id = @Id",
+            "UPDATE Users SET PasswordHash = @Hash, MustChangePassword = 0 WHERE Id = @Id",
             new { Id = id, Hash = passwordHash });
 
         return rows > 0;
