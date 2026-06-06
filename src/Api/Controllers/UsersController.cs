@@ -1,12 +1,16 @@
 namespace Api.Controllers;
 
 using System.Security.Claims;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.DTOs.Auth;
+using Application.DTOs.Users;
 using Application.Interfaces;
 using BCrypt.Net;
+using Domain.Entities;
+using Domain.Enums;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -14,10 +18,20 @@ using BCrypt.Net;
 public class UsersController : ControllerBase
 {
     private readonly IUserRepository _userRepo;
+    private readonly IOrganizationRepository _orgRepo;
+    private readonly IEmailService _emailService;
+    private readonly IConfiguration _config;
 
-    public UsersController(IUserRepository userRepo)
+    public UsersController(
+        IUserRepository userRepo,
+        IOrganizationRepository orgRepo,
+        IEmailService emailService,
+        IConfiguration config)
     {
         _userRepo = userRepo;
+        _orgRepo = orgRepo;
+        _emailService = emailService;
+        _config = config;
     }
 
     private int GetOrganizationId() =>
@@ -28,7 +42,7 @@ public class UsersController : ControllerBase
 
     private bool IsAdmin() => User.IsInRole("Administrador");
 
-    private static UserDto ToDto(Domain.Entities.User u) => new()
+    private static UserDto ToDto(User u) => new()
     {
         Id = u.Id,
         FullName = u.FullName,
@@ -36,6 +50,8 @@ public class UsersController : ControllerBase
         Role = u.Role?.Name ?? string.Empty,
         OrganizationId = u.OrganizationId,
         IsActive = u.IsActive,
+        MustChangePassword = u.MustChangePassword,
+        InvitationPending = !u.IsActive && u.InvitationToken != null,
         CreatedAt = u.CreatedAt
     };
 
@@ -124,7 +140,7 @@ public class UsersController : ControllerBase
 
         user.RoleId = (int)dto.Role;
         await _userRepo.UpdateAsync(user);
-
+        
         return Ok(new { message = "Rol actualizado." });
     }
 
@@ -160,5 +176,74 @@ public class UsersController : ControllerBase
         user.IsActive = true;
         await _userRepo.UpdateAsync(user);
         return Ok(new { message = "Usuario activado." });
+    }
+
+    [HttpPost("invite")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> Invite([FromBody] InviteUserDto dto)
+    {
+        if (dto.Role is RoleType.Administrador or RoleType.SuperAdmin)
+            return BadRequest(new { message = "Solo se puede invitar con rol Empleado o EmpleadoExterno." });
+
+        var existing = await _userRepo.GetByEmailAsync(dto.Email);
+        if (existing != null)
+            return Conflict(new { message = "Ya existe un usuario con ese email." });
+
+        var orgId = GetOrganizationId();
+        var org = await _orgRepo.GetByIdAsync(orgId);
+        if (org == null)
+            return NotFound(new { message = "Organización no encontrada." });
+
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        var expiry = DateTime.UtcNow.AddHours(72);
+
+        var user = new User
+        {
+            OrganizationId = orgId,
+            RoleId = (int)dto.Role,
+            Email = dto.Email,
+            FullName = dto.FullName,
+            PasswordHash = string.Empty,
+            IsActive = false,
+            MustChangePassword = true,
+            InvitationToken = token,
+            InvitationTokenExpiry = expiry
+        };
+
+        await _userRepo.CreateAsync(user);
+
+        var baseUrl = _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
+        var activationLink = $"{baseUrl}/activate?token={Uri.EscapeDataString(token)}";
+        await _emailService.SendInvitationAsync(dto.Email, dto.FullName, org.Name, activationLink);
+
+        return Ok(new { message = $"Invitación enviada a {dto.Email}." });
+    }
+
+    [HttpPost("{id}/resend-invite")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> ResendInvite(int id)
+    {
+        var user = await _userRepo.GetByIdAsync(id);
+        if (user == null || user.OrganizationId != GetOrganizationId())
+            return NotFound(new { message = "Usuario no encontrado." });
+
+        if (user.IsActive)
+            return BadRequest(new { message = "El usuario ya activó su cuenta." });
+
+        var orgId = GetOrganizationId();
+        var org = await _orgRepo.GetByIdAsync(orgId);
+        if (org == null)
+            return NotFound(new { message = "Organización no encontrada." });
+
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        var expiry = DateTime.UtcNow.AddHours(72);
+
+        await _userRepo.UpdateInvitationTokenAsync(user.Id, token, expiry);
+
+        var baseUrl = _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
+        var activationLink = $"{baseUrl}/activate?token={Uri.EscapeDataString(token)}";
+        await _emailService.SendInvitationAsync(user.Email, user.FullName, org.Name, activationLink);
+
+        return Ok(new { message = $"Invitación reenviada a {user.Email}." });
     }
 }

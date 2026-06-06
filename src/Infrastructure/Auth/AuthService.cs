@@ -10,39 +10,21 @@ public class AuthService : IAuthService
     private readonly IUserRepository _userRepo;
     private readonly IJwtService _jwtService;
     private readonly IRefreshTokenRepository _refreshTokenRepo;
+    private readonly IEmailService _emailService;
     private readonly IConfiguration _config;
 
     public AuthService(
         IUserRepository userRepo,
         IJwtService jwtService,
         IRefreshTokenRepository refreshTokenRepo,
+        IEmailService emailService,
         IConfiguration config)
     {
         _userRepo = userRepo;
         _jwtService = jwtService;
         _refreshTokenRepo = refreshTokenRepo;
+        _emailService = emailService;
         _config = config;
-    }
-
-    public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
-    {
-        var existing = await _userRepo.GetByEmailAsync(dto.Email);
-        if (existing != null)
-            throw new Exception("Ya existe un usuario con ese email.");
-
-        var user = new User
-        {
-            OrganizationId = dto.OrganizationId,
-            RoleId = dto.RoleId,
-            Email = dto.Email,
-            FullName = dto.FullName,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password)
-        };
-
-        var userId = await _userRepo.CreateAsync(user);
-        var created = await _userRepo.GetByIdAsync(userId);
-
-        return await BuildResponseAsync(created!);
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
@@ -92,8 +74,80 @@ public class AuthService : IAuthService
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
             IsActive = user.IsActive,
+            MustChangePassword = user.MustChangePassword,
+            InvitationPending = !user.IsActive && user.InvitationToken != null,
             CreatedAt = user.CreatedAt
         };
+    }
+
+    public async Task<AuthResponseDto> RegisterExternalAsync(RegisterExternalDto dto)
+    {
+        var existing = await _userRepo.GetByEmailAsync(dto.Email);
+        if (existing != null)
+            throw new Exception("Ya existe un usuario con ese email.");
+
+        var user = new User
+        {
+            OrganizationId = null,
+            RoleId = (int)Domain.Enums.RoleType.EmpleadoExterno,
+            Email = dto.Email,
+            FullName = dto.FullName,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
+            IsActive = true,
+            MustChangePassword = false
+        };
+
+        var userId = await _userRepo.CreateAsync(user);
+        var created = await _userRepo.GetByIdAsync(userId);
+        return await BuildResponseAsync(created!);
+    }
+
+    public async Task<AuthResponseDto> ActivateAccountAsync(ActivateAccountDto dto)
+    {
+        var user = await _userRepo.GetByInvitationTokenAsync(dto.Token);
+
+        if (user == null)
+            throw new Exception("Token de activación inválido.");
+
+        if (user.InvitationTokenExpiry < DateTime.UtcNow)
+            throw new Exception("El token de activación expiró. Solicitá un reenvío al administrador.");
+
+        await _userRepo.ActivateAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
+
+        var activated = await _userRepo.GetByIdAsync(user.Id);
+        return await BuildResponseAsync(activated!);
+    }
+
+    public async Task ForgotPasswordAsync(ForgotPasswordDto dto)
+    {
+        var user = await _userRepo.GetByEmailAsync(dto.Email);
+
+        // Respondemos igual exista o no el usuario para no revelar información
+        if (user == null || !user.IsActive)
+            return;
+
+        var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
+        var expiry = DateTime.UtcNow.AddHours(1);
+
+        await _userRepo.UpdateResetTokenAsync(user.Id, token, expiry);
+
+        var baseUrl = _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
+        var resetLink = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(token)}";
+        await _emailService.SendPasswordResetAsync(user.Email, user.FullName, resetLink);
+    }
+
+    public async Task ResetPasswordAsync(ResetPasswordDto dto)
+    {
+        var user = await _userRepo.GetByResetTokenAsync(dto.Token);
+
+        if (user == null)
+            throw new Exception("Token de restablecimiento inválido.");
+
+        if (user.ResetTokenExpiry < DateTime.UtcNow)
+            throw new Exception("El token de restablecimiento expiró.");
+
+        await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
+        await _userRepo.UpdateResetTokenAsync(user.Id, null, null);
     }
 
     private async Task<AuthResponseDto> BuildResponseAsync(User user)
@@ -115,7 +169,8 @@ public class AuthService : IAuthService
             Email = user.Email,
             Role = user.Role.Name,
             Token = _jwtService.GenerateToken(user),
-            RefreshToken = rawToken
+            RefreshToken = rawToken,
+            MustChangePassword = user.MustChangePassword
         };
     }
 }

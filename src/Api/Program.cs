@@ -9,6 +9,7 @@ using Application.Interfaces;
 using Domain.Enums;
 using Infrastructure.Auth;
 using Infrastructure.Repositories;
+using Infrastructure.Services;
 using Infrastructure.TypeHandlers;
 
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
@@ -25,10 +26,12 @@ builder.Services.AddScoped<ICheckinRepository, CheckinRepository>();
 builder.Services.AddScoped<ICoworkingRateRepository, CoworkingRateRepository>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 // JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
