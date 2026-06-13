@@ -22,6 +22,8 @@ public class CoworkingRatesController : ControllerBase
         _spaceRepo = spaceRepo;
     }
 
+    private static readonly string[] ValidPeriods = { "Hora", "Día", "Semana", "Mes" };
+
     private int GetOrganizationId() =>
         int.Parse(User.FindFirst("OrganizationId")!.Value);
 
@@ -69,6 +71,9 @@ public class CoworkingRatesController : ControllerBase
     {
         var orgId = GetOrganizationId();
 
+        if (!ValidPeriods.Contains(dto.Period))
+            return BadRequest(new { message = $"Período inválido. Valores permitidos: {string.Join(", ", ValidPeriods)}." });
+
         var space = await _spaceRepo.GetByIdAsync(dto.SpaceId, orgId);
         if (space == null)
             return BadRequest(new { message = "Espacio no encontrado." });
@@ -78,6 +83,7 @@ public class CoworkingRatesController : ControllerBase
 
         var rate = new CoworkingRate
         {
+            OrganizationId = orgId,
             SpaceId = dto.SpaceId,
             Period = dto.Period,
             Price = dto.Price,
@@ -94,6 +100,10 @@ public class CoworkingRatesController : ControllerBase
     public async Task<IActionResult> Update(int id, [FromBody] UpdateCoworkingRateDto dto)
     {
         var orgId = GetOrganizationId();
+
+        if (!ValidPeriods.Contains(dto.Period))
+            return BadRequest(new { message = $"Período inválido. Valores permitidos: {string.Join(", ", ValidPeriods)}." });
+
         var existing = await _rateRepo.GetByIdAsync(id, orgId);
 
         if (existing == null)

@@ -13,6 +13,7 @@ public class Space
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? OrganizationName { get; set; }
 
     public Organization Organization { get; set; } = null!;
     public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();
