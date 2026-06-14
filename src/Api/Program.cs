@@ -16,6 +16,12 @@ SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
 
 var builder = WebApplication.CreateBuilder(args);
 
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey))
+    throw new InvalidOperationException(
+        "Falta la clave Jwt:Key. Configurala con 'dotnet user-secrets set \"Jwt:Key\" \"<clave>\"' " +
+        "(desarrollo) o con la variable de entorno Jwt__Key (producción).");
+
 // Repositorios
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISpaceRepository, SpaceRepository>();
@@ -46,7 +52,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+                Encoding.UTF8.GetBytes(jwtKey))
         };
     });
 
