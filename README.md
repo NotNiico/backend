@@ -79,18 +79,36 @@ Esto restaura los paquetes NuGet de los cuatro proyectos definidos en `Backend.s
 
 ## Base de datos
 
-1. Crear la base `BUSINESS_MANAGEMENT_DB` en tu instancia de SQL Server.
-2. Aplicar los scripts de la carpeta [`migrations/`](migrations/) **en orden numérico**:
+La base se levanta a partir de un único dump SQL ([`db/schema.sql`](db/schema.sql)) que contiene el esquema completo (tablas, claves, índices) más un seed mínimo (roles y usuarios de prueba). **No hace falta correr migraciones.**
 
-```
-01_add_organizationid.sql
-02_use_utc_defaults.sql
-03_reservations_redesign.sql
-04_refresh_tokens.sql
-05_registros_y_accesos.sql
-```
+### Pasos
 
-> Ejecutar cada script con SQL Server Management Studio, Azure Data Studio o `sqlcmd`.
+1. Crear la base en tu instancia de SQL Server:
+
+   ```sql
+   CREATE DATABASE BUSINESS_MANAGEMENT_DB;
+   ```
+
+2. Ejecutar el dump sobre esa base.
+
+   > También podés abrir `db/schema.sql` en **DBeaver**, **SSMS** o **Azure Data Studio**, seleccionar la base `BUSINESS_MANAGEMENT_DB` y ejecutar el script.
+
+3. Verificá la cadena de conexión en `appsettings.json` (`ConnectionStrings:DefaultConnection`) según tu servidor.
+
+### Usuario de ejemplo
+
+El seed incluye un administrador para poder loguearte de entrada:
+
+| Email | Contraseña | Rol |
+|-------|-----------|-----|
+| admin@optimeet.com | 123456 | `Administrador` |
+| employee@optimeet.com | 123456 | `Empleado` |
+| admin@bookly.com | 123456 | `Administrador` |
+| employee@bookly.com | 123456 | `Empleado` |
+
+### Carpeta `migrations/` (histórico)
+
+Los scripts de [`migrations/`](migrations/) quedan como **referencia del historial de cambios** del esquema. Ya están todos incluidos en `db/schema.sql`, así que **no es necesario ejecutarlos** para un setup nuevo.
 
 ---
 
@@ -230,5 +248,7 @@ backend/
 │   ├── Application/
 │   ├── Domain/
 │   └── Infrastructure/
-└── migrations/           # Scripts SQL incrementales
+├── db/
+│   └── schema.sql        # Dump de la base (esquema + seed) — método oficial de setup
+└── migrations/           # Scripts SQL incrementales (histórico, no necesario para setup)
 ```
