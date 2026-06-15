@@ -114,9 +114,6 @@ public class ReservationsController : ControllerBase
         if (duration.TotalMinutes < 15)
             return BadRequest(new { message = "La duración mínima de una reserva es 15 minutos." });
 
-        if (duration.TotalHours > 12)
-            return BadRequest(new { message = "La duración máxima de una reserva es 12 horas." });
-
         if ((dto.StartTime - DateTime.UtcNow).TotalDays > 90)
             return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
@@ -124,6 +121,10 @@ public class ReservationsController : ControllerBase
 
         if (dto.Type == ReservationType.Space)
         {
+            // Los espacios solo pueden reservarse por bloques de horas.
+            if (duration.TotalHours > 12)
+                return BadRequest(new { message = "La duración máxima de una reserva de espacio es 12 horas." });
+
             if (dto.Quantity != null)
                 return BadRequest(new { message = "Las reservas de espacio no llevan cantidad." });
 
@@ -138,6 +139,10 @@ public class ReservationsController : ControllerBase
         }
         else if (dto.Type == ReservationType.Resource)
         {
+            // Los recursos pueden reservarse por períodos prolongados (días, meses).
+            if (duration.TotalDays > 365)
+                return BadRequest(new { message = "La duración máxima de una reserva de recurso es 365 días." });
+
             if (dto.Quantity == null || dto.Quantity <= 0)
                 return BadRequest(new { message = "La cantidad debe ser mayor a cero." });
 

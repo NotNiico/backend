@@ -122,8 +122,8 @@ public class ResourcesController : ControllerBase
         if (from >= to)
             return BadRequest(new { message = "El parámetro 'from' debe ser anterior a 'to'." });
 
-        if ((to - from).TotalDays > 90)
-            return BadRequest(new { message = "El rango máximo permitido es de 90 días." });
+        if ((to - from).TotalDays > 366)
+            return BadRequest(new { message = "El rango máximo permitido es de 366 días." });
 
         var resource = await _resourceRepo.GetByIdAsync(id, orgId);
         if (resource == null)
