@@ -99,7 +99,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
     {
         await _authService.ForgotPasswordAsync(dto);
-        return Ok(new { message = "Si el email existe, recibirás un link para restablecer tu contraseña." });
+        return Ok(new { message = "Se envio un un link al mail para restablecer tu contraseña." });
     }
 
     [HttpPost("reset-password")]

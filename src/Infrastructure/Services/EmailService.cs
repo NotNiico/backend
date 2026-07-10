@@ -18,8 +18,7 @@ public class EmailService : IEmailService
     }
 
     private bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(_config["Email:SmtpHost"]) &&
-        !string.IsNullOrWhiteSpace(_config["Email:ApiKey"]);
+        !string.IsNullOrWhiteSpace(_config["Email:SmtpHost"]);
 
     private async Task SendAsync(string to, string subject, string htmlBody)
     {
@@ -32,9 +31,14 @@ public class EmailService : IEmailService
         using var client = new SmtpClient(_config["Email:SmtpHost"])
         {
             Port = int.Parse(_config["Email:SmtpPort"] ?? "587"),
-            Credentials = new NetworkCredential("apikey", _config["Email:ApiKey"]),
-            EnableSsl = true
+            EnableSsl = bool.Parse(_config["Email:UseSsl"] ?? "true")
         };
+
+        var apiKey = _config["Email:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            client.Credentials = new NetworkCredential(_config["Email:Username"] ?? "apikey", apiKey);
+        }
 
         var message = new MailMessage
         {
