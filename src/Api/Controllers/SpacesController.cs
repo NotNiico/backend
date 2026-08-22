@@ -1,6 +1,7 @@
 namespace Api.Controllers;
 
 using System.Security.Claims;
+using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -22,10 +23,7 @@ public class SpacesController : ControllerBase
         _reservationRepo = reservationRepo;
     }
 
-    private int GetOrganizationId()
-    {
-        return int.Parse(User.FindFirst("OrganizationId")!.Value);
-    }
+    private int GetOrganizationId() => User.GetOrganizationId();
 
     [HttpGet]
     public async Task<IActionResult> GetAll()

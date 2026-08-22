@@ -1,5 +1,6 @@
 namespace Api.Controllers;
 
+using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.Interfaces;
@@ -16,8 +17,7 @@ public class DashboardController : ControllerBase
         _dashboardRepo = dashboardRepo;
     }
 
-    private int GetOrganizationId() =>
-        int.Parse(User.FindFirst("OrganizationId")!.Value);
+    private int GetOrganizationId() => User.GetOrganizationId();
 
     [HttpGet]
     public async Task<IActionResult> GetSummary()

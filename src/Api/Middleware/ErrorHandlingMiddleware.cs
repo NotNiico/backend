@@ -1,6 +1,7 @@
 namespace Api.Middleware;
 
 using System.Text.Json;
+using Api.Extensions;
 using Microsoft.Extensions.Hosting;
 
 public class ErrorHandlingMiddleware
@@ -21,6 +22,15 @@ public class ErrorHandlingMiddleware
         try
         {
             await _next(context);
+        }
+        catch (MissingOrganizationException ex)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(new { message = ex.Message }),
+                context.RequestAborted);
         }
         catch (Exception ex)
         {

@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using System.Security.Cryptography;
+using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -34,8 +35,7 @@ public class UsersController : ControllerBase
         _config = config;
     }
 
-    private int GetOrganizationId() =>
-        int.Parse(User.FindFirst("OrganizationId")!.Value);
+    private int GetOrganizationId() => User.GetOrganizationId();
 
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
@@ -134,6 +134,10 @@ public class UsersController : ControllerBase
         if (id == GetUserId())
             return BadRequest(new { message = "No podés cambiar tu propio rol." });
 
+        // Un usuario de la organización solo puede ser Administrador o Empleado.
+        if (dto.Role is not (RoleType.Administrador or RoleType.Empleado))
+            return BadRequest(new { message = "Rol inválido. Los roles asignables son Administrador y Empleado." });
+
         var user = await _userRepo.GetByIdAsync(id);
         if (user == null || user.OrganizationId != GetOrganizationId())
             return NotFound(new { message = "Usuario no encontrado." });
@@ -182,8 +186,9 @@ public class UsersController : ControllerBase
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Invite([FromBody] InviteUserDto dto)
     {
-        if (dto.Role is RoleType.Administrador or RoleType.SuperAdmin)
-            return BadRequest(new { message = "Solo se puede invitar con rol Empleado o EmpleadoExterno." });
+        // Los EmpleadoExterno nunca se invitan: se auto-registran en la web pública de coworking.
+        if (dto.Role != RoleType.Empleado)
+            return BadRequest(new { message = "Solo se puede invitar con rol Empleado." });
 
         var existing = await _userRepo.GetByEmailAsync(dto.Email);
         if (existing != null)

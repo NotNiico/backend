@@ -1,6 +1,7 @@
 namespace Api.Controllers;
 
 using System.Security.Claims;
+using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -33,8 +34,7 @@ public class ReservationsController : ControllerBase
         _checkinRepo = checkinRepo;
     }
 
-    private int GetOrganizationId() =>
-        int.Parse(User.FindFirst("OrganizationId")!.Value);
+    private int GetOrganizationId() => User.GetOrganizationId();
 
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);

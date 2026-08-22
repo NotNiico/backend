@@ -1,5 +1,6 @@
 namespace Api.Controllers;
 
+using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -21,10 +22,7 @@ public class ResourcesController : ControllerBase
         _reservationRepo = reservationRepo;
     }
 
-    private int GetOrganizationId()
-    {
-        return int.Parse(User.FindFirst("OrganizationId")!.Value);
-    }
+    private int GetOrganizationId() => User.GetOrganizationId();
 
     private static ResourceDto ToDto(Resource r) => new()
     {
