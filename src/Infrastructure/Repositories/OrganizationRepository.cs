@@ -22,7 +22,7 @@ public class OrganizationRepository : IOrganizationRepository
     {
         using var conn = CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<Organization>(@"
-            SELECT Id, Name, Type, CreatedAt, IsActive, CoworkingPublicEnabled, 0 AS UserCount
+            SELECT Id, Name, Type, CreatedAt, IsActive, CoworkingPublicEnabled, CheckinEnabled, 0 AS UserCount
             FROM Organizations
             WHERE Id = @Id",
             new { Id = id });
@@ -32,7 +32,7 @@ public class OrganizationRepository : IOrganizationRepository
     {
         using var conn = CreateConnection();
         return await conn.QueryAsync<Organization>(@"
-            SELECT o.Id, o.Name, o.Type, o.CreatedAt, o.IsActive, o.CoworkingPublicEnabled,
+            SELECT o.Id, o.Name, o.Type, o.CreatedAt, o.IsActive, o.CoworkingPublicEnabled, o.CheckinEnabled,
                    (SELECT COUNT(*) FROM Users u WHERE u.OrganizationId = o.Id AND u.IsActive = 1) AS UserCount
             FROM Organizations o
             ORDER BY o.CreatedAt DESC");
@@ -42,9 +42,9 @@ public class OrganizationRepository : IOrganizationRepository
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Organizations (Name, Type, IsActive, CoworkingPublicEnabled)
+            INSERT INTO Organizations (Name, Type, IsActive, CoworkingPublicEnabled, CheckinEnabled)
             OUTPUT INSERTED.Id
-            VALUES (@Name, @Type, 1, 0)",
+            VALUES (@Name, @Type, 1, 0, 0)",
             dto);
     }
 
@@ -53,9 +53,9 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(@"
             UPDATE Organizations
-            SET Name = @Name, Type = @Type, CoworkingPublicEnabled = @CoworkingPublicEnabled
+            SET Name = @Name, Type = @Type, CoworkingPublicEnabled = @CoworkingPublicEnabled, CheckinEnabled = @CheckinEnabled
             WHERE Id = @Id",
-            new { dto.Name, dto.Type, dto.CoworkingPublicEnabled, Id = id });
+            new { dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled, Id = id });
         return rows > 0;
     }
 

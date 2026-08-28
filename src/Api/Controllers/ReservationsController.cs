@@ -19,19 +19,22 @@ public class ReservationsController : ControllerBase
     private readonly IResourceRepository _resourceRepo;
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
+    private readonly IOrganizationRepository _orgRepo;
 
     public ReservationsController(
         IReservationRepository reservationRepo,
         ISpaceRepository spaceRepo,
         IResourceRepository resourceRepo,
         IApprovalRepository approvalRepo,
-        ICheckinRepository checkinRepo)
+        ICheckinRepository checkinRepo,
+        IOrganizationRepository orgRepo)
     {
         _reservationRepo = reservationRepo;
         _spaceRepo = spaceRepo;
         _resourceRepo = resourceRepo;
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
+        _orgRepo = orgRepo;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -198,12 +201,17 @@ public class ReservationsController : ControllerBase
         }
         else
         {
-            await _checkinRepo.CreateAsync(new Checkin
+            // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
+            var org = await _orgRepo.GetByIdAsync(orgId);
+            if (org?.CheckinEnabled == true)
             {
-                OrganizationId = orgId,
-                ReservationId = id,
-                QrToken = Guid.NewGuid().ToString("N")
-            });
+                await _checkinRepo.CreateAsync(new Checkin
+                {
+                    OrganizationId = orgId,
+                    ReservationId = id,
+                    QrToken = Guid.NewGuid().ToString("N")
+                });
+            }
         }
 
         var created = await _reservationRepo.GetByIdAsync(id, orgId);

@@ -16,15 +16,18 @@ public class ApprovalsController : ControllerBase
     private readonly IApprovalRepository _approvalRepo;
     private readonly IReservationRepository _reservationRepo;
     private readonly ICheckinRepository _checkinRepo;
+    private readonly IOrganizationRepository _orgRepo;
 
     public ApprovalsController(
         IApprovalRepository approvalRepo,
         IReservationRepository reservationRepo,
-        ICheckinRepository checkinRepo)
+        ICheckinRepository checkinRepo,
+        IOrganizationRepository orgRepo)
     {
         _approvalRepo = approvalRepo;
         _reservationRepo = reservationRepo;
         _checkinRepo = checkinRepo;
+        _orgRepo = orgRepo;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -92,15 +95,20 @@ public class ApprovalsController : ControllerBase
         await _approvalRepo.DecideAsync(id, approverId, "Approved", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
-        var existingCheckin = await _checkinRepo.GetByReservationIdAsync(approval.ReservationId, orgId);
-        if (existingCheckin == null)
+        // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
+        var org = await _orgRepo.GetByIdAsync(orgId);
+        if (org?.CheckinEnabled == true)
         {
-            await _checkinRepo.CreateAsync(new Checkin
+            var existingCheckin = await _checkinRepo.GetByReservationIdAsync(approval.ReservationId, orgId);
+            if (existingCheckin == null)
             {
-                OrganizationId = orgId,
-                ReservationId = approval.ReservationId,
-                QrToken = Guid.NewGuid().ToString("N")
-            });
+                await _checkinRepo.CreateAsync(new Checkin
+                {
+                    OrganizationId = orgId,
+                    ReservationId = approval.ReservationId,
+                    QrToken = Guid.NewGuid().ToString("N")
+                });
+            }
         }
 
         return Ok(new { message = "Reserva aprobada." });

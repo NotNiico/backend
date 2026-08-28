@@ -7,6 +7,7 @@ public class OrganizationDto
     public string Type { get; set; } = null!;
     public bool IsActive { get; set; }
     public bool CoworkingPublicEnabled { get; set; }
+    public bool CheckinEnabled { get; set; }
     public DateTime CreatedAt { get; set; }
     public int UserCount { get; set; }
 }

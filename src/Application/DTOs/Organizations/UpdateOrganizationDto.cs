@@ -13,4 +13,6 @@ public class UpdateOrganizationDto
     public string Type { get; set; } = null!;
 
     public bool CoworkingPublicEnabled { get; set; }
+
+    public bool CheckinEnabled { get; set; }
 }

@@ -108,6 +108,7 @@ public class AdminController : ControllerBase
         Type = o.Type,
         IsActive = o.IsActive,
         CoworkingPublicEnabled = o.CoworkingPublicEnabled,
+        CheckinEnabled = o.CheckinEnabled,
         CreatedAt = o.CreatedAt,
         UserCount = o.UserCount
     };

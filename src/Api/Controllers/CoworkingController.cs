@@ -19,19 +19,22 @@ public class CoworkingController : ControllerBase
     private readonly ICoworkingRateRepository _rateRepo;
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
+    private readonly IOrganizationRepository _orgRepo;
 
     public CoworkingController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
         ICoworkingRateRepository rateRepo,
         IApprovalRepository approvalRepo,
-        ICheckinRepository checkinRepo)
+        ICheckinRepository checkinRepo,
+        IOrganizationRepository orgRepo)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
         _rateRepo = rateRepo;
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
+        _orgRepo = orgRepo;
     }
 
     private int GetUserId() =>
@@ -191,12 +194,17 @@ public class CoworkingController : ControllerBase
         }
         else
         {
-            await _checkinRepo.CreateAsync(new Checkin
+            // El QR de check-in solo se genera si la organización dueña del espacio tiene el check-in habilitado.
+            var org = await _orgRepo.GetByIdAsync(space.OrganizationId);
+            if (org?.CheckinEnabled == true)
             {
-                OrganizationId = space.OrganizationId,
-                ReservationId = id,
-                QrToken = Guid.NewGuid().ToString("N")
-            });
+                await _checkinRepo.CreateAsync(new Checkin
+                {
+                    OrganizationId = space.OrganizationId,
+                    ReservationId = id,
+                    QrToken = Guid.NewGuid().ToString("N")
+                });
+            }
         }
 
         var created = await _reservationRepo.GetByIdAsync(id, space.OrganizationId);

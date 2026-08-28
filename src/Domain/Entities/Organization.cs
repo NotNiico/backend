@@ -8,6 +8,7 @@ public class Organization
     public DateTime CreatedAt { get; set; }
     public bool IsActive { get; set; }
     public bool CoworkingPublicEnabled { get; set; }
+    public bool CheckinEnabled { get; set; }
     public int UserCount { get; set; }
 
     public ICollection<User> Users { get; set; } = new List<User>();

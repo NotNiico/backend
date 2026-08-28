@@ -14,6 +14,7 @@ CREATE TABLE BUSINESS_MANAGEMENT_DB.dbo.Organizations (
 	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
 	IsActive bit DEFAULT 1 NOT NULL,
 	CoworkingPublicEnabled bit DEFAULT 0 NOT NULL,
+	CheckinEnabled bit DEFAULT 0 NOT NULL,
 	CONSTRAINT PK__Organiza__3214EC07797ACB00 PRIMARY KEY (Id)
 );
 
