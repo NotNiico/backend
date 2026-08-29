@@ -1,5 +1,7 @@
 namespace Application.DTOs;
 
+using Domain.Enums;
+
 public class ApprovalDto
 {
     public int Id { get; set; }
@@ -10,4 +12,10 @@ public class ApprovalDto
     public string? Comments { get; set; }
     public DateTime? DecidedAt { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? RequesterName { get; set; }
+    public ReservationType ReservationType { get; set; }
+    public string? TargetName { get; set; }
+    public DateTime StartTime { get; set; }
+    public DateTime EndTime { get; set; }
+    public int? Quantity { get; set; }
 }

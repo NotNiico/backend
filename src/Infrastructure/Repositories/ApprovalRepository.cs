@@ -18,26 +18,40 @@ public class ApprovalRepository : IApprovalRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
+    // Incluye la reserva asociada (con su solicitante y el nombre del espacio/recurso)
+    // para no tener que cruzar las aprobaciones con reservas desde el clientee.
     private const string SelectWithApprover = @"
         SELECT a.Id, a.OrganizationId, a.ReservationId, a.ApproverId, a.Status, a.Comments, a.DecidedAt, a.CreatedAt,
-               ap.Id, ap.FullName
+               ap.Id, ap.FullName,
+               r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
+               r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
+               CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
+               u.Id, u.FullName
         FROM Approvals a
-        LEFT JOIN Users ap ON a.ApproverId = ap.Id";
+        LEFT JOIN Users ap ON a.ApproverId = ap.Id
+        INNER JOIN Reservations r ON a.ReservationId = r.Id
+        INNER JOIN Users u ON r.UserId = u.Id
+        LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
+        LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id";
 
-    private static Approval Map(Approval a, User? approver)
+    private const string SplitOn = "Id,Id,Id";
+
+    private static Approval Map(Approval a, User? approver, Reservation reservation, User requester)
     {
         a.Approver = approver;
+        reservation.User = requester;
+        a.Reservation = reservation;
         return a;
     }
 
     public async Task<Approval?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Approval, User, Approval>(
+        var rows = await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
             $"{SelectWithApprover} WHERE a.Id = @Id AND a.OrganizationId = @OrgId",
             Map,
             new { Id = id, OrgId = organizationId },
-            splitOn: "Id");
+            splitOn: SplitOn);
 
         return rows.FirstOrDefault();
     }
@@ -45,11 +59,11 @@ public class ApprovalRepository : IApprovalRepository
     public async Task<Approval?> GetByReservationIdAsync(int reservationId, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Approval, User, Approval>(
+        var rows = await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
             $"{SelectWithApprover} WHERE a.ReservationId = @ReservationId AND a.OrganizationId = @OrgId",
             Map,
             new { ReservationId = reservationId, OrgId = organizationId },
-            splitOn: "Id");
+            splitOn: SplitOn);
 
         return rows.FirstOrDefault();
     }
@@ -66,10 +80,10 @@ public class ApprovalRepository : IApprovalRepository
         var total = await conn.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) FROM Approvals a {where}", p);
 
-        var items = (await conn.QueryAsync<Approval, User, Approval>(
+        var items = (await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
             $"{SelectWithApprover} {where} ORDER BY a.CreatedAt DESC " +
             "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
-            Map, p, splitOn: "Id")).ToList();
+            Map, p, splitOn: SplitOn)).ToList();
 
         return new PagedResult<Approval> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
