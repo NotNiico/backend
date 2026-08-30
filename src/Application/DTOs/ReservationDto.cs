@@ -16,4 +16,7 @@ public class ReservationDto
     public string? Purpose { get; set; }
     public string Status { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
+    public string? ApprovalComments { get; set; }
+    public DateTime? ApprovalDecidedAt { get; set; }
+    public string? ApproverName { get; set; }
 }

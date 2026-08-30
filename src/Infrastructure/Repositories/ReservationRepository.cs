@@ -24,26 +24,37 @@ public class ReservationRepository : IReservationRepository
             r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
             r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
             CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
-            u.Id, u.OrganizationId, u.Email, u.FullName
+            u.Id, u.OrganizationId, u.Email, u.FullName,
+            a.Id, a.Status, a.Comments, a.DecidedAt,
+            ap.Id, ap.FullName
         FROM Reservations r
         INNER JOIN Users u ON r.UserId = u.Id
         LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
-        LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id";
+        LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id
+        LEFT JOIN Approvals a ON a.ReservationId = r.Id
+        LEFT JOIN Users ap ON a.ApproverId = ap.Id";
 
-    private static Reservation Map(Reservation r, User u)
+    private const string SplitOn = "Id,Id,Id";
+
+    private static Reservation Map(Reservation r, User u, Approval? approval, User? approver)
     {
         r.User = u;
+        if (approval != null)
+        {
+            approval.Approver = approver;
+            r.Approval = approval;
+        }
         return r;
     }
 
     public async Task<Reservation?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Reservation, User, Reservation>(
+        var rows = await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.Id = @Id AND r.OrganizationId = @OrgId",
             Map,
             new { Id = id, OrgId = organizationId },
-            splitOn: "Id");
+            splitOn: SplitOn);
 
         return rows.FirstOrDefault();
     }
@@ -51,31 +62,31 @@ public class ReservationRepository : IReservationRepository
     public async Task<IEnumerable<Reservation>> GetAllByOrganizationAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Reservation>(
+        return await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
             Map,
             new { OrgId = organizationId },
-            splitOn: "Id");
+            splitOn: SplitOn);
     }
 
     public async Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Reservation>(
+        return await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.UserId = @UserId AND r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
             Map,
             new { UserId = userId, OrgId = organizationId },
-            splitOn: "Id");
+            splitOn: SplitOn);
     }
 
     public async Task<IEnumerable<Reservation>> GetAllByUserIdAsync(int userId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Reservation>(
+        return await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.UserId = @UserId ORDER BY r.StartTime DESC, r.Id",
             Map,
             new { UserId = userId },
-            splitOn: "Id");
+            splitOn: SplitOn);
     }
 
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
@@ -108,7 +119,7 @@ public class ReservationRepository : IReservationRepository
 
         using var conn = CreateConnection();
         var total = await conn.ExecuteScalarAsync<int>(countSql, p);
-        var items = (await conn.QueryAsync<Reservation, User, Reservation>(dataSql, Map, p, splitOn: "Id")).ToList();
+        var items = (await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(dataSql, Map, p, splitOn: SplitOn)).ToList();
 
         return new PagedResult<Reservation>
         {

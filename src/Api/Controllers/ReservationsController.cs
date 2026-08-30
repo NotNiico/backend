@@ -57,7 +57,10 @@ public class ReservationsController : ControllerBase
         EndTime = r.EndTime,
         Purpose = r.Purpose,
         Status = r.Status,
-        CreatedAt = r.CreatedAt
+        CreatedAt = r.CreatedAt,
+        ApprovalComments = r.Approval?.Comments,
+        ApprovalDecidedAt = r.Approval?.DecidedAt,
+        ApproverName = r.Approval?.Approver?.FullName
     };
 
     [HttpGet]
