@@ -15,22 +15,28 @@ public class ResourcesController : ControllerBase
 {
     private readonly IResourceRepository _resourceRepo;
     private readonly IReservationRepository _reservationRepo;
+    private readonly IFileStorage _storage;
 
-    public ResourcesController(IResourceRepository resourceRepo, IReservationRepository reservationRepo)
+    public ResourcesController(
+        IResourceRepository resourceRepo,
+        IReservationRepository reservationRepo,
+        IFileStorage storage)
     {
         _resourceRepo = resourceRepo;
         _reservationRepo = reservationRepo;
+        _storage = storage;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
-    private static ResourceDto ToDto(Resource r) => new()
+    private ResourceDto ToDto(Resource r) => new()
     {
         Id = r.Id,
         Name = r.Name,
         Category = r.Category,
         Description = r.Description,
         Quantity = r.Quantity,
+        ImageUrl = Request.ToAbsoluteUrl(r.ImageUrl),
         RequiresApproval = r.RequiresApproval,
         IsActive = r.IsActive,
         CreatedAt = r.CreatedAt
@@ -110,6 +116,59 @@ public class ResourcesController : ControllerBase
             return NotFound(new { message = "Recurso no encontrado." });
 
         return Ok(new { message = "Recurso eliminado." });
+    }
+
+    [HttpPost("{id}/image")]
+    [Authorize(Roles = "Administrador")]
+    [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
+    public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
+    {
+        var orgId = GetOrganizationId();
+
+        var resource = await _resourceRepo.GetByIdAsync(id, orgId);
+        if (resource == null)
+            return NotFound(new { message = "Recurso no encontrado." });
+
+        var (extension, error) = file.ValidateImage();
+        if (error != null)
+            return BadRequest(new { message = error });
+
+        await using var stream = file.OpenReadStream();
+        var relativePath = await _storage.SaveAsync(stream, $"resources/{id}", extension!, ct);
+
+        try
+        {
+            await _resourceRepo.UpdateImageAsync(id, orgId, relativePath);
+        }
+        catch
+        {
+            _storage.Delete(relativePath);
+            throw;
+        }
+
+        if (!string.IsNullOrWhiteSpace(resource.ImageUrl))
+            _storage.Delete(resource.ImageUrl);
+
+        return Ok(new { imageUrl = Request.ToAbsoluteUrl(relativePath) });
+    }
+
+    [HttpDelete("{id}/image")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> DeleteImage(int id)
+    {
+        var orgId = GetOrganizationId();
+
+        var resource = await _resourceRepo.GetByIdAsync(id, orgId);
+        if (resource == null)
+            return NotFound(new { message = "Recurso no encontrado." });
+
+        if (string.IsNullOrWhiteSpace(resource.ImageUrl))
+            return BadRequest(new { message = "El recurso no tiene imagen." });
+
+        await _resourceRepo.UpdateImageAsync(id, orgId, null);
+        _storage.Delete(resource.ImageUrl);
+
+        return Ok(new { message = "Imagen eliminada." });
     }
 
     [HttpGet("{id}/availability")]

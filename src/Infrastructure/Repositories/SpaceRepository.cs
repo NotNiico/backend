@@ -22,48 +22,110 @@ public class SpaceRepository : ISpaceRepository
                HasProjector, HasSound, IsCoworking, RequiresApproval, IsActive, CreatedAt
         FROM Spaces";
 
+    private const string SelectCoworkingPublic = @"
+        SELECT s.Id, s.OrganizationId, s.Name, s.Description, s.Capacity, s.Type,
+               s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive, s.CreatedAt,
+               o.Name AS OrganizationName
+        FROM Spaces s
+        INNER JOIN Organizations o ON s.OrganizationId = o.Id
+        WHERE s.IsCoworking = 1 AND s.IsActive = 1
+          AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1";
+
+    private const string SelectImagesColumns = @"
+        SELECT si.Id, si.OrganizationId, si.SpaceId, si.Url, si.SortOrder, si.CreatedAt
+        FROM SpaceImages si";
+
+    private static void AttachImages(IEnumerable<Space> spaces, IEnumerable<SpaceImage> images)
+    {
+        var bySpace = images
+            .GroupBy(i => i.SpaceId)
+            .ToDictionary(g => g.Key, g => (ICollection<SpaceImage>)g.ToList());
+
+        foreach (var space in spaces)
+            if (bySpace.TryGetValue(space.Id, out var list))
+                space.Images = list;
+    }
+
     public async Task<Space?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QuerySingleOrDefaultAsync<Space>(
-            $"{SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId",
+        using var multi = await conn.QueryMultipleAsync($@"
+            {SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId;
+
+            {SelectImagesColumns}
+            WHERE si.SpaceId = @Id AND si.OrganizationId = @OrgId
+            ORDER BY si.SortOrder, si.Id;",
             new { Id = id, OrgId = organizationId });
+
+        var space = await multi.ReadSingleOrDefaultAsync<Space>();
+        var images = await multi.ReadAsync<SpaceImage>();
+
+        if (space == null) return null;
+
+        AttachImages(new[] { space }, images);
+        return space;
     }
 
     public async Task<IEnumerable<Space>> GetAllAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Space>(
-            $"{SelectColumns} WHERE OrganizationId = @OrgId AND IsActive = 1 ORDER BY Name",
+        using var multi = await conn.QueryMultipleAsync($@"
+            {SelectColumns} WHERE OrganizationId = @OrgId AND IsActive = 1 ORDER BY Name;
+
+            {SelectImagesColumns}
+            INNER JOIN Spaces s ON si.SpaceId = s.Id
+            WHERE si.OrganizationId = @OrgId AND s.IsActive = 1
+            ORDER BY si.SpaceId, si.SortOrder, si.Id;",
             new { OrgId = organizationId });
+
+        var spaces = (await multi.ReadAsync<Space>()).ToList();
+        var images = await multi.ReadAsync<SpaceImage>();
+
+        AttachImages(spaces, images);
+        return spaces;
     }
 
     public async Task<IEnumerable<Space>> GetAllCoworkingPublicAsync()
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Space>(@"
-            SELECT s.Id, s.OrganizationId, s.Name, s.Description, s.Capacity, s.Type,
-                   s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive, s.CreatedAt,
-                   o.Name AS OrganizationName
-            FROM Spaces s
+        using var multi = await conn.QueryMultipleAsync($@"
+            {SelectCoworkingPublic} ORDER BY o.Name, s.Name;
+
+            {SelectImagesColumns}
+            INNER JOIN Spaces s ON si.SpaceId = s.Id
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.IsCoworking = 1 AND s.IsActive = 1
               AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
-            ORDER BY o.Name, s.Name");
+            ORDER BY si.SpaceId, si.SortOrder, si.Id;");
+
+        var spaces = (await multi.ReadAsync<Space>()).ToList();
+        var images = await multi.ReadAsync<SpaceImage>();
+
+        AttachImages(spaces, images);
+        return spaces;
     }
 
     public async Task<Space?> GetPublicCoworkingByIdAsync(int id)
     {
         using var conn = CreateConnection();
-        return await conn.QuerySingleOrDefaultAsync<Space>(@"
-            SELECT s.Id, s.OrganizationId, s.Name, s.Description, s.Capacity, s.Type,
-                   s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive, s.CreatedAt,
-                   o.Name AS OrganizationName
-            FROM Spaces s
+        using var multi = await conn.QueryMultipleAsync($@"
+            {SelectCoworkingPublic} AND s.Id = @Id;
+
+            {SelectImagesColumns}
+            INNER JOIN Spaces s ON si.SpaceId = s.Id
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.Id = @Id AND s.IsCoworking = 1 AND s.IsActive = 1
-              AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1",
+              AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
+            ORDER BY si.SortOrder, si.Id;",
             new { Id = id });
+
+        var space = await multi.ReadSingleOrDefaultAsync<Space>();
+        var images = await multi.ReadAsync<SpaceImage>();
+
+        if (space == null) return null;
+
+        AttachImages(new[] { space }, images);
+        return space;
     }
 
     public async Task<int> CreateAsync(Space space)

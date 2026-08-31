@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Api.Middleware;
@@ -33,11 +34,16 @@ builder.Services.AddScoped<ICoworkingRateRepository, CoworkingRateRepository>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
+builder.Services.AddScoped<ISpaceImageRepository, SpaceImageRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+
+// Almacenamiento de imágenes en {contentRoot}/wwwroot/uploads
+var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
+builder.Services.AddSingleton<IFileStorage>(_ => new LocalFileStorage(webRootPath));
 
 // JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -106,6 +112,15 @@ if (app.Environment.IsDevelopment())
 
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseCors("AllowFrontend");
+
+var uploadsPath = Path.Combine(webRootPath, "uploads");
+Directory.CreateDirectory(uploadsPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
+
 app.UseAuthentication();  // <-- ANTES de Authorization
 app.UseAuthorization();
 app.MapControllers();

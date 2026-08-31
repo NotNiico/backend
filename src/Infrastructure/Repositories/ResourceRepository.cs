@@ -18,7 +18,7 @@ public class ResourceRepository : IResourceRepository
     private SqlConnection CreateConnection() => new(_connectionString);
 
     private const string SelectColumns = @"
-        SELECT Id, OrganizationId, Name, Category, Description, Quantity,
+        SELECT Id, OrganizationId, Name, Category, Description, Quantity, ImageUrl,
                RequiresApproval, IsActive, CreatedAt
         FROM Resources";
 
@@ -57,6 +57,16 @@ public class ResourceRepository : IResourceRepository
             SET Name = @Name, Category = @Category, Description = @Description,
                 Quantity = @Quantity, RequiresApproval = @RequiresApproval, IsActive = @IsActive
             WHERE Id = @Id AND OrganizationId = @OrganizationId", resource);
+
+        return rows > 0;
+    }
+
+    public async Task<bool> UpdateImageAsync(int id, int organizationId, string? imageUrl)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(
+            "UPDATE Resources SET ImageUrl = @ImageUrl WHERE Id = @Id AND OrganizationId = @OrgId",
+            new { Id = id, OrgId = organizationId, ImageUrl = imageUrl });
 
         return rows > 0;
     }

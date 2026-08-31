@@ -8,5 +8,6 @@ public interface IResourceRepository
     Task<IEnumerable<Resource>> GetAllAsync(int organizationId);
     Task<int> CreateAsync(Resource resource);
     Task<bool> UpdateAsync(Resource resource);
+    Task<bool> UpdateImageAsync(int id, int organizationId, string? imageUrl);
     Task<bool> DeleteAsync(int id, int organizationId);
 }

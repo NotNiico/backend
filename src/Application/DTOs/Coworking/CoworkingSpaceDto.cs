@@ -12,4 +12,5 @@ public class CoworkingSpaceDto
     public bool HasProjector { get; set; }
     public bool HasSound { get; set; }
     public bool RequiresApproval { get; set; }
+    public List<SpaceImageDto> Images { get; set; } = new();
 }

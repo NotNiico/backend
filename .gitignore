@@ -485,3 +485,9 @@ $RECYCLE.BIN/
 
 # Local dev settings with secrets (SMTP credentials, etc.)
 appsettings.Development.json
+
+#Documentacion 
+/proyect_guide
+
+# Imágenes subidas en runtime (no son parte del código)
+src/Api/wwwroot/uploads/

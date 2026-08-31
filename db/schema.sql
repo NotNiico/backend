@@ -47,6 +47,7 @@ CREATE TABLE BUSINESS_MANAGEMENT_DB.dbo.Resources (
 	Category nvarchar(50) COLLATE Modern_Spanish_CI_AS NOT NULL,
 	Description nvarchar(500) COLLATE Modern_Spanish_CI_AS NULL,
 	Quantity int DEFAULT 1 NOT NULL,
+	ImageUrl nvarchar(300) COLLATE Modern_Spanish_CI_AS NULL,
 	RequiresApproval bit DEFAULT 0 NOT NULL,
 	IsActive bit DEFAULT 1 NOT NULL,
 	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
@@ -79,12 +80,28 @@ CREATE TABLE BUSINESS_MANAGEMENT_DB.dbo.Spaces (
 	IsActive bit DEFAULT 1 NOT NULL,
 	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
 	CONSTRAINT PK__Spaces__3214EC07BAB50BD9 PRIMARY KEY (Id),
+	CONSTRAINT UQ_Spaces_Id_Organization UNIQUE (Id, OrganizationId),
 	CONSTRAINT FK_Spaces_Organizations FOREIGN KEY (OrganizationId) REFERENCES BUSINESS_MANAGEMENT_DB.dbo.Organizations(Id)
 );
  CREATE NONCLUSTERED INDEX IX_Spaces_OrganizationId ON BUSINESS_MANAGEMENT_DB.dbo.Spaces (  OrganizationId ASC  )  
 	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
 	 ON [PRIMARY ] ;
 ALTER TABLE BUSINESS_MANAGEMENT_DB.dbo.Spaces WITH NOCHECK ADD CONSTRAINT CK_Spaces_Capacity CHECK (([Capacity]>(0)));
+
+
+CREATE TABLE BUSINESS_MANAGEMENT_DB.dbo.SpaceImages (
+	Id int IDENTITY(1,1) NOT NULL,
+	OrganizationId int NOT NULL,
+	SpaceId int NOT NULL,
+	Url nvarchar(300) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	SortOrder int DEFAULT 0 NOT NULL,
+	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CONSTRAINT PK_SpaceImages PRIMARY KEY (Id),
+	CONSTRAINT FK_SpaceImages_Spaces FOREIGN KEY (SpaceId, OrganizationId)
+		REFERENCES BUSINESS_MANAGEMENT_DB.dbo.Spaces(Id, OrganizationId) ON DELETE CASCADE
+);
+CREATE NONCLUSTERED INDEX IX_SpaceImages_SpaceId ON BUSINESS_MANAGEMENT_DB.dbo.SpaceImages ( SpaceId ASC, SortOrder ASC );
+CREATE NONCLUSTERED INDEX IX_SpaceImages_OrganizationId ON BUSINESS_MANAGEMENT_DB.dbo.SpaceImages ( OrganizationId ASC );
 
 
 -- BUSINESS_MANAGEMENT_DB.dbo.Users definition

@@ -1,6 +1,7 @@
 namespace Api.Controllers;
 
 using System.Security.Claims;
+using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -40,7 +41,7 @@ public class CoworkingController : ControllerBase
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-    private static CoworkingSpaceDto ToSpaceDto(Space s) => new()
+    private CoworkingSpaceDto ToSpaceDto(Space s) => new()
     {
         Id = s.Id,
         OrganizationId = s.OrganizationId,
@@ -51,7 +52,15 @@ public class CoworkingController : ControllerBase
         Type = s.Type,
         HasProjector = s.HasProjector,
         HasSound = s.HasSound,
-        RequiresApproval = s.RequiresApproval
+        RequiresApproval = s.RequiresApproval,
+        Images = s.Images
+            .Select(i => new SpaceImageDto
+            {
+                Id = i.Id,
+                Url = Request.ToAbsoluteUrl(i.Url)!,
+                SortOrder = i.SortOrder
+            })
+            .ToList()
     };
 
     private static ReservationDto ToReservationDto(Reservation r) => new()

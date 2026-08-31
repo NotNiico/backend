@@ -14,16 +14,49 @@ using Domain.Enums;
 [Authorize]
 public class SpacesController : ControllerBase
 {
+    private const int MaxImagesPerSpace = 6;
+
     private readonly ISpaceRepository _spaceRepo;
     private readonly IReservationRepository _reservationRepo;
+    private readonly ISpaceImageRepository _imageRepo;
+    private readonly IFileStorage _storage;
 
-    public SpacesController(ISpaceRepository spaceRepo, IReservationRepository reservationRepo)
+    public SpacesController(
+        ISpaceRepository spaceRepo,
+        IReservationRepository reservationRepo,
+        ISpaceImageRepository imageRepo,
+        IFileStorage storage)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
+        _imageRepo = imageRepo;
+        _storage = storage;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
+
+    private SpaceDto ToDto(Space s) => new()
+    {
+        Id = s.Id,
+        Name = s.Name,
+        Description = s.Description,
+        Capacity = s.Capacity,
+        Type = s.Type,
+        HasProjector = s.HasProjector,
+        HasSound = s.HasSound,
+        IsCoworking = s.IsCoworking,
+        RequiresApproval = s.RequiresApproval,
+        IsActive = s.IsActive,
+        CreatedAt = s.CreatedAt,
+        Images = s.Images
+            .Select(i => new SpaceImageDto
+            {
+                Id = i.Id,
+                Url = Request.ToAbsoluteUrl(i.Url)!,
+                SortOrder = i.SortOrder
+            })
+            .ToList()
+    };
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
@@ -31,22 +64,7 @@ public class SpacesController : ControllerBase
         var orgId = GetOrganizationId();
         var spaces = await _spaceRepo.GetAllAsync(orgId);
 
-        var result = spaces.Select(s => new SpaceDto
-        {
-            Id = s.Id,
-            Name = s.Name,
-            Description = s.Description,
-            Capacity = s.Capacity,
-            Type = s.Type,
-            HasProjector = s.HasProjector,
-            HasSound = s.HasSound,
-            IsCoworking = s.IsCoworking,
-            RequiresApproval = s.RequiresApproval,
-            IsActive = s.IsActive,
-            CreatedAt = s.CreatedAt
-        });
-
-        return Ok(result);
+        return Ok(spaces.Select(ToDto));
     }
 
     [HttpGet("{id}")]
@@ -58,20 +76,7 @@ public class SpacesController : ControllerBase
         if (space == null)
             return NotFound(new { message = "Espacio no encontrado." });
 
-        return Ok(new SpaceDto
-        {
-            Id = space.Id,
-            Name = space.Name,
-            Description = space.Description,
-            Capacity = space.Capacity,
-            Type = space.Type,
-            HasProjector = space.HasProjector,
-            HasSound = space.HasSound,
-            IsCoworking = space.IsCoworking,
-            RequiresApproval = space.RequiresApproval,
-            IsActive = space.IsActive,
-            CreatedAt = space.CreatedAt
-        });
+        return Ok(ToDto(space));
     }
 
     [HttpPost]
@@ -96,20 +101,7 @@ public class SpacesController : ControllerBase
         var id = await _spaceRepo.CreateAsync(space);
         var created = await _spaceRepo.GetByIdAsync(id, orgId);
 
-        return CreatedAtAction(nameof(GetById), new { id }, new SpaceDto
-        {
-            Id = created!.Id,
-            Name = created.Name,
-            Description = created.Description,
-            Capacity = created.Capacity,
-            Type = created.Type,
-            HasProjector = created.HasProjector,
-            HasSound = created.HasSound,
-            IsCoworking = created.IsCoworking,
-            RequiresApproval = created.RequiresApproval,
-            IsActive = created.IsActive,
-            CreatedAt = created.CreatedAt
-        });
+        return CreatedAtAction(nameof(GetById), new { id }, ToDto(created!));
     }
 
     [HttpPut("{id}")]
@@ -181,5 +173,67 @@ public class SpacesController : ControllerBase
                 Quantity = null
             }).ToList()
         });
+    }
+
+    [HttpPost("{id}/images")]
+    [Authorize(Roles = "Administrador")]
+    [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
+    public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
+    {
+        var orgId = GetOrganizationId();
+
+        var space = await _spaceRepo.GetByIdAsync(id, orgId);
+        if (space == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        var (extension, error) = file.ValidateImage();
+        if (error != null)
+            return BadRequest(new { message = error });
+
+        var current = await _imageRepo.CountBySpaceAsync(id, orgId);
+        if (current >= MaxImagesPerSpace)
+            return BadRequest(new { message = $"Máximo {MaxImagesPerSpace} imágenes por espacio." });
+
+        await using var stream = file.OpenReadStream();
+        var relativePath = await _storage.SaveAsync(stream, $"spaces/{id}", extension!, ct);
+
+        SpaceImage saved;
+        try
+        {
+            saved = await _imageRepo.CreateAsync(new SpaceImage
+            {
+                OrganizationId = orgId,
+                SpaceId = id,
+                Url = relativePath
+            });
+        }
+        catch
+        {
+            _storage.Delete(relativePath);
+            throw;
+        }
+
+        return Created($"/api/spaces/{id}/images/{saved.Id}", new SpaceImageDto
+        {
+            Id = saved.Id,
+            Url = Request.ToAbsoluteUrl(saved.Url)!,
+            SortOrder = saved.SortOrder
+        });
+    }
+
+    [HttpDelete("{id}/images/{imageId}")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> DeleteImage(int id, int imageId)
+    {
+        var orgId = GetOrganizationId();
+
+        var image = await _imageRepo.GetByIdAsync(imageId, orgId);
+        if (image == null || image.SpaceId != id)
+            return NotFound(new { message = "Imagen no encontrada." });
+
+        await _imageRepo.DeleteAsync(imageId, orgId);
+        _storage.Delete(image.Url);
+
+        return Ok(new { message = "Imagen eliminada." });
     }
 }
