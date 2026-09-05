@@ -80,13 +80,7 @@ public class DashboardRepository : IDashboardRepository
             FROM Reservations
             WHERE OrganizationId = @OrgId
               AND Status IN ('Pending', 'Confirmed')
-              AND StartTime >= @DayEnd;
-
-            SELECT MAX(StartTime)
-            FROM Reservations
-            WHERE OrganizationId = @OrgId
-              AND Status IN ('Pending', 'Confirmed')
-              AND StartTime < @DayStart;";
+              AND StartTime >= @DayEnd;";
 
         using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync(
@@ -99,7 +93,6 @@ public class DashboardRepository : IDashboardRepository
         var todayReservations = (await multi.ReadAsync<DayReservationDto>()).ToList();
         var spaces = (await multi.ReadAsync<SpaceRowDto>()).ToList();
         var nextReservationStart = await multi.ReadSingleOrDefaultAsync<DateTime?>();
-        var previousReservationStart = await multi.ReadSingleOrDefaultAsync<DateTime?>();
 
         return new DashboardDto
         {
@@ -109,7 +102,6 @@ public class DashboardRepository : IDashboardRepository
             TodayReservations = todayReservations,
             Spaces = spaces,
             NextReservationStart = nextReservationStart,
-            PreviousReservationStart = previousReservationStart,
             Date = DateOnly.FromDateTime(dayStart)
         };
     }
