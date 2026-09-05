@@ -8,6 +8,8 @@ public class DashboardDto
     public List<DayReservationDto> TodayReservations { get; set; } = new();
     public List<SpaceRowDto> Spaces { get; set; } = new();
     public DateTime? NextReservationStart { get; set; }
+    public DateTime? PreviousReservationStart { get; set; }
+    public DateOnly Date { get; set; }
 }
 
 public class TodaySummaryDto

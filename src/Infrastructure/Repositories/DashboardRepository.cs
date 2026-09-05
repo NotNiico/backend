@@ -29,10 +29,10 @@ public class DashboardRepository : IDashboardRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    public async Task<DashboardDto> GetSummaryAsync(int organizationId)
+    public async Task<DashboardDto> GetSummaryAsync(int organizationId, DateOnly? date = null)
     {
         var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _timeZone).DateTime;
-        var dayStart = localNow.Date;
+        var dayStart = date?.ToDateTime(TimeOnly.MinValue) ?? localNow.Date;
         var dayEnd = dayStart.AddDays(1);
 
         const string sql = @"
@@ -80,7 +80,13 @@ public class DashboardRepository : IDashboardRepository
             FROM Reservations
             WHERE OrganizationId = @OrgId
               AND Status IN ('Pending', 'Confirmed')
-              AND StartTime >= @DayEnd;";
+              AND StartTime >= @DayEnd;
+
+            SELECT MAX(StartTime)
+            FROM Reservations
+            WHERE OrganizationId = @OrgId
+              AND Status IN ('Pending', 'Confirmed')
+              AND StartTime < @DayStart;";
 
         using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync(
@@ -93,6 +99,7 @@ public class DashboardRepository : IDashboardRepository
         var todayReservations = (await multi.ReadAsync<DayReservationDto>()).ToList();
         var spaces = (await multi.ReadAsync<SpaceRowDto>()).ToList();
         var nextReservationStart = await multi.ReadSingleOrDefaultAsync<DateTime?>();
+        var previousReservationStart = await multi.ReadSingleOrDefaultAsync<DateTime?>();
 
         return new DashboardDto
         {
@@ -101,7 +108,9 @@ public class DashboardRepository : IDashboardRepository
             ActiveUsers = activeUsers,
             TodayReservations = todayReservations,
             Spaces = spaces,
-            NextReservationStart = nextReservationStart
+            NextReservationStart = nextReservationStart,
+            PreviousReservationStart = previousReservationStart,
+            Date = DateOnly.FromDateTime(dayStart)
         };
     }
 }

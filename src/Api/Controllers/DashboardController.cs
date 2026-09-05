@@ -20,9 +20,9 @@ public class DashboardController : ControllerBase
     private int GetOrganizationId() => User.GetOrganizationId();
 
     [HttpGet]
-    public async Task<IActionResult> GetSummary()
+    public async Task<IActionResult> GetSummary([FromQuery] DateOnly? date)
     {
-        var summary = await _dashboardRepo.GetSummaryAsync(GetOrganizationId());
+        var summary = await _dashboardRepo.GetSummaryAsync(GetOrganizationId(), date);
         return Ok(summary);
     }
 }
