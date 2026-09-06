@@ -75,16 +75,38 @@ public class UserRepository : IUserRepository
         return users.FirstOrDefault();
     }
 
-    public async Task<PagedResult<User>> GetAllByOrganizationAsync(int organizationId, int page, int pageSize)
+    public async Task<PagedResult<User>> GetAllByOrganizationAsync(
+        int organizationId, string? search, string? role, string? status, int page, int pageSize)
     {
-        var p = new { OrgId = organizationId, Offset = (page - 1) * pageSize, PageSize = pageSize };
+        var where = "WHERE u.OrganizationId = @OrgId";
+
+        if (!string.IsNullOrWhiteSpace(search))
+            where += " AND (u.FullName LIKE @Search OR u.Email LIKE @Search)";
+        if (!string.IsNullOrWhiteSpace(role))
+            where += " AND r.Name = @Role";
+        where += status switch
+        {
+            "active" => " AND u.IsActive = 1",
+            "inactive" => " AND u.IsActive = 0 AND u.InvitationToken IS NULL",
+            "invited" => " AND u.IsActive = 0 AND u.InvitationToken IS NOT NULL",
+            _ => string.Empty,
+        };
+
+        var p = new
+        {
+            OrgId = organizationId,
+            Search = string.IsNullOrWhiteSpace(search) ? null : SqlLike.Contains(search),
+            Role = role,
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         using var conn = CreateConnection();
         var total = await conn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM Users u WHERE u.OrganizationId = @OrgId", p);
+            $"SELECT COUNT(*) FROM Users u INNER JOIN Roles r ON u.RoleId = r.Id {where}", p);
 
         var items = (await conn.QueryAsync<User, Role, User>(
-            $"{SelectUserWithRole} WHERE u.OrganizationId = @OrgId ORDER BY u.FullName " +
+            $"{SelectUserWithRole} {where} ORDER BY u.FullName " +
             "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
             (u, r) => { u.Role = r; return u; },
             p,

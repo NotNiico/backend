@@ -56,13 +56,14 @@ public class ApprovalsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? status,
+        [FromQuery] string? search,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
         if (page < 1) page = 1;
         if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
-        var result = await _approvalRepo.GetAllByOrganizationAsync(GetOrganizationId(), status, page, pageSize);
+        var result = await _approvalRepo.GetAllByOrganizationAsync(GetOrganizationId(), status, search, page, pageSize);
         return Ok(new
         {
             result.Page,
