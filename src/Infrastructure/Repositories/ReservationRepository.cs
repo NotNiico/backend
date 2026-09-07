@@ -101,7 +101,8 @@ public class ReservationRepository : IReservationRepository
         if (to.HasValue)            where += " AND r.StartTime < @To";
         if (type.HasValue)          where += " AND r.Type = @Type";
         if (!string.IsNullOrWhiteSpace(search))
-            where += " AND (u.FullName LIKE @Search OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END LIKE @Search)";
+            where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
+                OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search)";
 
         var p = new
         {

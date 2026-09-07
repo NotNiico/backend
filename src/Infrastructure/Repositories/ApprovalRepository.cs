@@ -74,8 +74,8 @@ public class ApprovalRepository : IApprovalRepository
         if (!string.IsNullOrEmpty(status))
             where += " AND a.Status = @Status";
         if (!string.IsNullOrWhiteSpace(search))
-            where += @" AND (u.FullName LIKE @Search
-                OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END LIKE @Search
+            where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
+                OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search
                 OR CAST(a.Id AS NVARCHAR(20)) LIKE @Search)";
 
         var p = new

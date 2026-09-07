@@ -81,7 +81,7 @@ public class UserRepository : IUserRepository
         var where = "WHERE u.OrganizationId = @OrgId";
 
         if (!string.IsNullOrWhiteSpace(search))
-            where += " AND (u.FullName LIKE @Search OR u.Email LIKE @Search)";
+            where += $" AND (u.FullName {SqlLike.Insensitive} @Search OR u.Email {SqlLike.Insensitive} @Search)";
         if (!string.IsNullOrWhiteSpace(role))
             where += " AND r.Name = @Role";
         where += status switch
