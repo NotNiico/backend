@@ -14,6 +14,8 @@ using Infrastructure.Services;
 using Infrastructure.TypeHandlers;
 
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
+SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
+SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 
 var builder = WebApplication.CreateBuilder(args);
 
