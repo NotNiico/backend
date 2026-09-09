@@ -29,11 +29,19 @@ public class DashboardRepository : IDashboardRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
+    private DateTime ToUtc(DateTime localWallClock)
+    {
+        var local = DateTime.SpecifyKind(localWallClock, DateTimeKind.Unspecified);
+        if (_timeZone.IsInvalidTime(local)) local = local.AddHours(1);
+        return TimeZoneInfo.ConvertTimeToUtc(local, _timeZone);
+    }
+
     public async Task<DashboardDto> GetSummaryAsync(int organizationId, DateOnly? date = null)
     {
-        var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _timeZone).DateTime;
-        var dayStart = date?.ToDateTime(TimeOnly.MinValue) ?? localNow.Date;
-        var dayEnd = dayStart.AddDays(1);
+        var localDay = date?.ToDateTime(TimeOnly.MinValue)
+            ?? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _timeZone).Date;
+        var dayStart = ToUtc(localDay);
+        var dayEnd = ToUtc(localDay.AddDays(1));
 
         const string sql = @"
             SELECT
@@ -102,7 +110,7 @@ public class DashboardRepository : IDashboardRepository
             TodayReservations = todayReservations,
             Spaces = spaces,
             NextReservationStart = nextReservationStart,
-            Date = DateOnly.FromDateTime(dayStart)
+            Date = DateOnly.FromDateTime(localDay)
         };
     }
 }
