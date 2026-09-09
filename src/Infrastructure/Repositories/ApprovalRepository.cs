@@ -68,17 +68,33 @@ public class ApprovalRepository : IApprovalRepository
         return rows.FirstOrDefault();
     }
 
-    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, int page, int pageSize)
+    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, string? search, int page, int pageSize)
     {
         var where = "WHERE a.OrganizationId = @OrgId";
         if (!string.IsNullOrEmpty(status))
             where += " AND a.Status = @Status";
+        if (!string.IsNullOrWhiteSpace(search))
+            where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
+                OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search
+                OR CAST(a.Id AS NVARCHAR(20)) LIKE @Search)";
 
-        var p = new { OrgId = organizationId, Status = status, Offset = (page - 1) * pageSize, PageSize = pageSize };
+        var p = new
+        {
+            OrgId = organizationId,
+            Status = status,
+            Search = string.IsNullOrWhiteSpace(search) ? null : SqlLike.Contains(search),
+            Offset = (page - 1) * pageSize,
+            PageSize = pageSize
+        };
 
         using var conn = CreateConnection();
-        var total = await conn.ExecuteScalarAsync<int>(
-            $"SELECT COUNT(*) FROM Approvals a {where}", p);
+        var total = await conn.ExecuteScalarAsync<int>($@"
+            SELECT COUNT(*)
+            FROM Approvals a
+            INNER JOIN Reservations r ON a.ReservationId = r.Id
+            INNER JOIN Users u ON r.UserId = u.Id
+            LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
+            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id {where}", p);
 
         var items = (await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
             $"{SelectWithApprover} {where} ORDER BY a.CreatedAt DESC " +

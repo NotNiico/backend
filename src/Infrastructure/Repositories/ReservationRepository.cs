@@ -91,7 +91,7 @@ public class ReservationRepository : IReservationRepository
 
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
         int organizationId, int? userId, string? status, DateTime? from, DateTime? to, ReservationType? type,
-        int page, int pageSize)
+        string? search, int page, int pageSize)
     {
         var where = "WHERE r.OrganizationId = @OrgId";
 
@@ -100,6 +100,9 @@ public class ReservationRepository : IReservationRepository
         if (from.HasValue)          where += " AND r.EndTime > @From";
         if (to.HasValue)            where += " AND r.StartTime < @To";
         if (type.HasValue)          where += " AND r.Type = @Type";
+        if (!string.IsNullOrWhiteSpace(search))
+            where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
+                OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search)";
 
         var p = new
         {
@@ -109,11 +112,16 @@ public class ReservationRepository : IReservationRepository
             From = from,
             To = to,
             Type = type.HasValue ? type.Value.ToString() : null,
+            Search = string.IsNullOrWhiteSpace(search) ? null : SqlLike.Contains(search),
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
 
-        var countSql = $"SELECT COUNT(*) FROM Reservations r {where}";
+        var countSql = $@"SELECT COUNT(*)
+            FROM Reservations r
+            INNER JOIN Users u ON r.UserId = u.Id
+            LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
+            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id {where}";
         var dataSql  = $"{SelectWithUserAndTarget} {where} ORDER BY r.StartTime DESC, r.Id " +
                        "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
