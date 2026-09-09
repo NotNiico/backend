@@ -25,6 +25,8 @@ if (string.IsNullOrWhiteSpace(jwtKey))
         "Falta la clave Jwt:Key. Configurala con 'dotnet user-secrets set \"Jwt:Key\" \"<clave>\"' " +
         "(desarrollo) o con la variable de entorno Jwt__Key (producción).");
 
+builder.Services.AddSingleton(TimeProvider.System);
+
 // Repositorios
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISpaceRepository, SpaceRepository>();

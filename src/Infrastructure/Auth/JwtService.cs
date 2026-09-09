@@ -7,15 +7,18 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using Application.Interfaces;
+using Application.Time;
 using Domain.Entities;
 
 public class JwtService : IJwtService
 {
     private readonly IConfiguration _config;
+    private readonly TimeProvider _clock;
 
-    public JwtService(IConfiguration config)
+    public JwtService(IConfiguration config, TimeProvider clock)
     {
         _config = config;
+        _clock = clock;
     }
 
     public string GenerateToken(User user)
@@ -39,7 +42,7 @@ public class JwtService : IJwtService
             issuer: _config["Jwt:Issuer"],
             audience: _config["Jwt:Audience"],
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(
+            expires: _clock.UtcNow().AddMinutes(
                 double.Parse(_config["Jwt:ExpirationMinutes"]!)),
             signingCredentials: new SigningCredentials(
                 key, SecurityAlgorithms.HmacSha256)

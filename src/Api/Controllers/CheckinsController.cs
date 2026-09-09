@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Time;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -14,13 +15,16 @@ public class CheckinsController : ControllerBase
 {
     private readonly ICheckinRepository _checkinRepo;
     private readonly IReservationRepository _reservationRepo;
+    private readonly TimeProvider _clock;
 
     public CheckinsController(
         ICheckinRepository checkinRepo,
-        IReservationRepository reservationRepo)
+        IReservationRepository reservationRepo,
+        TimeProvider clock)
     {
         _checkinRepo = checkinRepo;
         _reservationRepo = reservationRepo;
+        _clock = clock;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -75,10 +79,10 @@ public class CheckinsController : ControllerBase
         if (reservation == null || reservation.Status != "Confirmed")
             return BadRequest(new { message = "La reserva no está confirmada." });
 
-        if (DateTime.UtcNow < reservation.StartTime.AddMinutes(-15))
+        if (_clock.UtcNow() < reservation.StartTime.AddMinutes(-15))
             return BadRequest(new { message = "El check-in solo está disponible 15 minutos antes del inicio." });
 
-        if (DateTime.UtcNow > reservation.EndTime)
+        if (_clock.UtcNow() > reservation.EndTime)
             return BadRequest(new { message = "La reserva ya finalizó." });
 
         var ok = await _checkinRepo.MarkCheckedInAsync(checkin.Id);

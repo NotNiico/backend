@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.DTOs.Coworking;
 using Application.Interfaces;
+using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -21,6 +22,7 @@ public class CoworkingController : ControllerBase
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly TimeProvider _clock;
 
     public CoworkingController(
         ISpaceRepository spaceRepo,
@@ -28,7 +30,8 @@ public class CoworkingController : ControllerBase
         ICoworkingRateRepository rateRepo,
         IApprovalRepository approvalRepo,
         ICheckinRepository checkinRepo,
-        IOrganizationRepository orgRepo)
+        IOrganizationRepository orgRepo,
+        TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
@@ -36,6 +39,7 @@ public class CoworkingController : ControllerBase
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
+        _clock = clock;
     }
 
     private int GetUserId() =>
@@ -161,7 +165,7 @@ public class CoworkingController : ControllerBase
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.StartTime < DateTime.UtcNow)
+        if (dto.StartTime < _clock.UtcNow())
             return BadRequest(new { message = "No se puede reservar en el pasado." });
 
         var duration = dto.EndTime - dto.StartTime;
@@ -171,7 +175,7 @@ public class CoworkingController : ControllerBase
         if (duration.TotalHours > 12)
             return BadRequest(new { message = "La duración máxima es 12 horas." });
 
-        if ((dto.StartTime - DateTime.UtcNow).TotalDays > 90)
+        if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
             return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(dto.SpaceId);

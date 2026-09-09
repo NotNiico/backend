@@ -2,6 +2,7 @@ namespace Infrastructure.Auth;
 
 using Application.DTOs.Auth;
 using Application.Interfaces;
+using Application.Time;
 using Domain.Entities;
 using Microsoft.Extensions.Configuration;
 
@@ -12,19 +13,22 @@ public class AuthService : IAuthService
     private readonly IRefreshTokenRepository _refreshTokenRepo;
     private readonly IEmailService _emailService;
     private readonly IConfiguration _config;
+    private readonly TimeProvider _clock;
 
     public AuthService(
         IUserRepository userRepo,
         IJwtService jwtService,
         IRefreshTokenRepository refreshTokenRepo,
         IEmailService emailService,
-        IConfiguration config)
+        IConfiguration config,
+        TimeProvider clock)
     {
         _userRepo = userRepo;
         _jwtService = jwtService;
         _refreshTokenRepo = refreshTokenRepo;
         _emailService = emailService;
         _config = config;
+        _clock = clock;
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
@@ -44,7 +48,7 @@ public class AuthService : IAuthService
     {
         var stored = await _refreshTokenRepo.GetByTokenAsync(refreshToken);
 
-        if (stored == null || stored.IsRevoked || stored.ExpiresAt < DateTime.UtcNow)
+        if (stored == null || stored.IsRevoked || stored.ExpiresAt < _clock.UtcNow())
             throw new Exception("Refresh token inválido o expirado.");
 
         var user = await _userRepo.GetByIdAsync(stored.UserId);
@@ -109,7 +113,7 @@ public class AuthService : IAuthService
         if (user == null)
             throw new Exception("Token de activación inválido.");
 
-        if (user.InvitationTokenExpiry < DateTime.UtcNow)
+        if (user.InvitationTokenExpiry < _clock.UtcNow())
             throw new Exception("El token de activación expiró. Solicitá un reenvío al administrador.");
 
         await _userRepo.ActivateAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
@@ -127,7 +131,7 @@ public class AuthService : IAuthService
             return;
 
         var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
-        var expiry = DateTime.UtcNow.AddHours(1);
+        var expiry = _clock.UtcNow().AddHours(1);
 
         await _userRepo.UpdateResetTokenAsync(user.Id, token, expiry);
 
@@ -143,7 +147,7 @@ public class AuthService : IAuthService
         if (user == null)
             throw new Exception("Token de restablecimiento inválido.");
 
-        if (user.ResetTokenExpiry < DateTime.UtcNow)
+        if (user.ResetTokenExpiry < _clock.UtcNow())
             throw new Exception("El token de restablecimiento expiró.");
 
         await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
@@ -159,7 +163,7 @@ public class AuthService : IAuthService
         {
             UserId = user.Id,
             Token = rawToken,
-            ExpiresAt = DateTime.UtcNow.AddDays(expiryDays)
+            ExpiresAt = _clock.UtcNow().AddDays(expiryDays)
         });
 
         return new AuthResponseDto

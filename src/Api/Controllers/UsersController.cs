@@ -9,6 +9,7 @@ using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.DTOs.Users;
 using Application.Interfaces;
+using Application.Time;
 using BCrypt.Net;
 using Domain.Entities;
 using Domain.Enums;
@@ -22,17 +23,20 @@ public class UsersController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly IEmailService _emailService;
     private readonly IConfiguration _config;
+    private readonly TimeProvider _clock;
 
     public UsersController(
         IUserRepository userRepo,
         IOrganizationRepository orgRepo,
         IEmailService emailService,
-        IConfiguration config)
+        IConfiguration config,
+        TimeProvider clock)
     {
         _userRepo = userRepo;
         _orgRepo = orgRepo;
         _emailService = emailService;
         _config = config;
+        _clock = clock;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -208,7 +212,7 @@ public class UsersController : ControllerBase
             return NotFound(new { message = "Organización no encontrada." });
 
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
-        var expiry = DateTime.UtcNow.AddHours(72);
+        var expiry = _clock.UtcNow().AddHours(72);
 
         var user = new User
         {
@@ -249,7 +253,7 @@ public class UsersController : ControllerBase
             return NotFound(new { message = "Organización no encontrada." });
 
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
-        var expiry = DateTime.UtcNow.AddHours(72);
+        var expiry = _clock.UtcNow().AddHours(72);
 
         await _userRepo.UpdateInvitationTokenAsync(user.Id, token, expiry);
 

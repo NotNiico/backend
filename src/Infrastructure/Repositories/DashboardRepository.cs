@@ -10,10 +10,12 @@ using Microsoft.Extensions.Configuration;
 public class DashboardRepository : IDashboardRepository
 {
     private readonly string _connectionString;
+    private readonly TimeProvider _clock;
 
-    public DashboardRepository(IConfiguration configuration)
+    public DashboardRepository(IConfiguration configuration, TimeProvider clock)
     {
         _connectionString = configuration.GetConnectionString("DefaultConnection")!;
+        _clock = clock;
     }
 
     private SqlConnection CreateConnection() => new(_connectionString);
@@ -28,7 +30,7 @@ public class DashboardRepository : IDashboardRepository
         var timeZone = AppTimeZone.Resolve(timeZoneId);
 
         var localDay = date?.ToDateTime(TimeOnly.MinValue)
-            ?? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone).Date;
+            ?? TimeZoneInfo.ConvertTime(_clock.GetUtcNow(), timeZone).Date;
         var dayStart = AppTimeZone.ToUtc(localDay, timeZone);
         var dayEnd = AppTimeZone.ToUtc(localDay.AddDays(1), timeZone);
 
