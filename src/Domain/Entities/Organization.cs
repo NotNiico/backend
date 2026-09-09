@@ -9,6 +9,7 @@ public class Organization
     public bool IsActive { get; set; }
     public bool CoworkingPublicEnabled { get; set; }
     public bool CheckinEnabled { get; set; }
+    public string TimeZoneId { get; set; } = null!;
     public int UserCount { get; set; }
 
     public ICollection<User> Users { get; set; } = new List<User>();

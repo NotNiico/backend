@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs.Organizations;
 using Application.Interfaces;
+using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -37,6 +38,9 @@ public class AdminController : ControllerBase
     [HttpPost("organizations")]
     public async Task<IActionResult> Create([FromBody] CreateOrganizationDto dto)
     {
+        if (!string.IsNullOrWhiteSpace(dto.TimeZoneId) && !AppTimeZone.IsValidId(dto.TimeZoneId))
+            return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
+
         var id = await _orgRepo.CreateAsync(dto);
         var org = await _orgRepo.GetByIdAsync(id);
         return CreatedAtAction(nameof(GetById), new { id }, ToDto(org!));
@@ -55,6 +59,10 @@ public class AdminController : ControllerBase
     {
         var org = await _orgRepo.GetByIdAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
+
+        dto.TimeZoneId = string.IsNullOrWhiteSpace(dto.TimeZoneId) ? org.TimeZoneId : dto.TimeZoneId;
+        if (!AppTimeZone.IsValidId(dto.TimeZoneId))
+            return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
 
         await _orgRepo.UpdateAsync(id, dto);
         return Ok(new { message = "Organización actualizada." });
@@ -109,6 +117,7 @@ public class AdminController : ControllerBase
         IsActive = o.IsActive,
         CoworkingPublicEnabled = o.CoworkingPublicEnabled,
         CheckinEnabled = o.CheckinEnabled,
+        TimeZoneId = o.TimeZoneId,
         CreatedAt = o.CreatedAt,
         UserCount = o.UserCount
     };

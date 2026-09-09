@@ -15,4 +15,7 @@ public class UpdateOrganizationDto
     public bool CoworkingPublicEnabled { get; set; }
 
     public bool CheckinEnabled { get; set; }
+
+    [MaxLength(64)]
+    public string? TimeZoneId { get; set; }
 }

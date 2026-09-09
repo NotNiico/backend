@@ -11,4 +11,7 @@ public class CreateOrganizationDto
     [Required]
     [MaxLength(50)]
     public string Type { get; set; } = null!;
+
+    [MaxLength(64)]
+    public string? TimeZoneId { get; set; }
 }

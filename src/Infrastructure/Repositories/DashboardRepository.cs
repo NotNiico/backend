@@ -3,45 +3,34 @@ namespace Infrastructure.Repositories;
 using Application.DTOs;
 using Application.Interfaces;
 using Dapper;
+using Application.Time;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 
 public class DashboardRepository : IDashboardRepository
 {
     private readonly string _connectionString;
-    private readonly TimeZoneInfo _timeZone;
-    private const string DefaultTimeZoneId = "America/Argentina/Buenos_Aires";
 
     public DashboardRepository(IConfiguration configuration)
     {
         _connectionString = configuration.GetConnectionString("DefaultConnection")!;
-
-        var timeZoneId = configuration["App:TimeZone"] ?? DefaultTimeZoneId;
-        try
-        {
-            _timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            _timeZone = TimeZoneInfo.Local;
-        }
     }
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    private DateTime ToUtc(DateTime localWallClock)
-    {
-        var local = DateTime.SpecifyKind(localWallClock, DateTimeKind.Unspecified);
-        if (_timeZone.IsInvalidTime(local)) local = local.AddHours(1);
-        return TimeZoneInfo.ConvertTimeToUtc(local, _timeZone);
-    }
-
     public async Task<DashboardDto> GetSummaryAsync(int organizationId, DateOnly? date = null)
     {
+        using var conn = CreateConnection();
+
+        var timeZoneId = await conn.ExecuteScalarAsync<string?>(
+            "SELECT TimeZoneId FROM Organizations WHERE Id = @OrgId",
+            new { OrgId = organizationId });
+        var timeZone = AppTimeZone.Resolve(timeZoneId);
+
         var localDay = date?.ToDateTime(TimeOnly.MinValue)
-            ?? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _timeZone).Date;
-        var dayStart = ToUtc(localDay);
-        var dayEnd = ToUtc(localDay.AddDays(1));
+            ?? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone).Date;
+        var dayStart = AppTimeZone.ToUtc(localDay, timeZone);
+        var dayEnd = AppTimeZone.ToUtc(localDay.AddDays(1), timeZone);
 
         const string sql = @"
             SELECT
@@ -90,7 +79,6 @@ public class DashboardRepository : IDashboardRepository
               AND Status IN ('Pending', 'Confirmed')
               AND StartTime >= @DayEnd;";
 
-        using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync(
             sql,
             new { OrgId = organizationId, DayStart = dayStart, DayEnd = dayEnd });
