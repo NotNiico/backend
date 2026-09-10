@@ -4,6 +4,7 @@ using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.Enums;
@@ -37,6 +38,8 @@ public class ResourcesController : ControllerBase
         Description = r.Description,
         Quantity = r.Quantity,
         ImageUrl = Request.ToAbsoluteUrl(r.ImageUrl),
+        ThumbnailUrl = Request.ToAbsoluteUrl(
+            r.ImageUrl is null ? null : _storage.ThumbnailUrlFor(r.ImageUrl)),
         RequiresApproval = r.RequiresApproval,
         IsActive = r.IsActive,
         CreatedAt = r.CreatedAt
@@ -129,27 +132,40 @@ public class ResourcesController : ControllerBase
         if (resource == null)
             return NotFound(new { message = "Recurso no encontrado." });
 
-        var (extension, error) = file.ValidateImage();
+        var (_, error) = file.ValidateImage();
         if (error != null)
             return BadRequest(new { message = error });
 
         await using var stream = file.OpenReadStream();
-        var relativePath = await _storage.SaveAsync(stream, $"resources/{id}", extension!, ct);
+
+        StoredImage stored;
+        try
+        {
+            stored = await _storage.SaveImageAsync(stream, $"resources/{id}", ct);
+        }
+        catch (InvalidImageException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
 
         try
         {
-            await _resourceRepo.UpdateImageAsync(id, orgId, relativePath);
+            await _resourceRepo.UpdateImageAsync(id, orgId, stored.Url);
         }
         catch
         {
-            _storage.Delete(relativePath);
+            _storage.DeleteImage(stored.Url);
             throw;
         }
 
         if (!string.IsNullOrWhiteSpace(resource.ImageUrl))
-            _storage.Delete(resource.ImageUrl);
+            _storage.DeleteImage(resource.ImageUrl);
 
-        return Ok(new { imageUrl = Request.ToAbsoluteUrl(relativePath) });
+        return Ok(new
+        {
+            imageUrl = Request.ToAbsoluteUrl(stored.Url),
+            thumbnailUrl = Request.ToAbsoluteUrl(stored.ThumbnailUrl)
+        });
     }
 
     [HttpDelete("{id}/image")]
@@ -166,7 +182,7 @@ public class ResourcesController : ControllerBase
             return BadRequest(new { message = "El recurso no tiene imagen." });
 
         await _resourceRepo.UpdateImageAsync(id, orgId, null);
-        _storage.Delete(resource.ImageUrl);
+        _storage.DeleteImage(resource.ImageUrl);
 
         return Ok(new { message = "Imagen eliminada." });
     }

@@ -2,11 +2,14 @@ namespace Infrastructure.Services;
 
 using Application.Interfaces;
 
-/// Almacenamiento en disco bajo {webRoot}/uploads. Suficiente para desarrollo y
-/// para la demo; migrar a almacenamiento cloud para el futuro.
+/// On-disk storage under {webRoot}/uploads. Good enough for development and for
+/// the demo; move to cloud storage later on.
 public class LocalFileStorage : IFileStorage
 {
     private const string PublicPrefix = "/uploads";
+
+    private static readonly SemaphoreSlim Gate = new(2);
+
     private readonly string _uploadsRoot;
 
     public LocalFileStorage(string webRootPath)
@@ -15,22 +18,56 @@ public class LocalFileStorage : IFileStorage
         Directory.CreateDirectory(_uploadsRoot);
     }
 
-    public async Task<string> SaveAsync(Stream content, string folder, string extension, CancellationToken ct = default)
+    public async Task<StoredImage> SaveImageAsync(Stream content, string folder, CancellationToken ct = default)
     {
         var safeFolder = folder.Replace("..", string.Empty).Trim('/', '\\');
         var targetDir = Path.Combine(_uploadsRoot, safeFolder.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(targetDir);
 
-        var fileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var name = $"{Guid.NewGuid():N}";
+        var fileName = $"{name}{ImageVariants.OutputExtension}";
+        var thumbFileName = $"{name}{ImageVariants.ThumbSuffix}{ImageVariants.OutputExtension}";
         var fullPath = Path.Combine(targetDir, fileName);
+        var thumbPath = ImageVariants.ThumbnailPathFor(fullPath);
 
-        await using var file = File.Create(fullPath);
-        await content.CopyToAsync(file, ct);
+        await Gate.WaitAsync(ct);
+        try
+        {
+            await ImageVariants.ProcessAsync(content, fullPath, thumbPath, ct);
+        }
+        finally
+        {
+            Gate.Release();
+        }
 
-        return $"{PublicPrefix}/{safeFolder}/{fileName}";
+        return new StoredImage(
+            $"{PublicPrefix}/{safeFolder}/{fileName}",
+            $"{PublicPrefix}/{safeFolder}/{thumbFileName}");
     }
 
-    public void Delete(string relativePath)
+    public string ThumbnailUrlFor(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return relativePath;
+
+        var thumbTail = $"{ImageVariants.ThumbSuffix}{ImageVariants.OutputExtension}";
+        if (relativePath.EndsWith(thumbTail, StringComparison.OrdinalIgnoreCase)) return relativePath;
+
+        var lastSlash = relativePath.LastIndexOf('/');
+        var dir = lastSlash < 0 ? string.Empty : relativePath[..(lastSlash + 1)];
+        var fileName = relativePath[(lastSlash + 1)..];
+        var lastDot = fileName.LastIndexOf('.');
+        var stem = lastDot < 0 ? fileName : fileName[..lastDot];
+
+        return $"{dir}{stem}{thumbTail}";
+    }
+
+    public void DeleteImage(string relativePath)
+    {
+        DeleteOne(relativePath);
+        DeleteOne(ThumbnailUrlFor(relativePath));
+    }
+
+    private void DeleteOne(string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath)) return;
         if (!relativePath.StartsWith(PublicPrefix, StringComparison.OrdinalIgnoreCase)) return;
@@ -46,7 +83,7 @@ public class LocalFileStorage : IFileStorage
         }
         catch (IOException)
         {
-            // El registro en BD ya se borró; un archivo huérfano no debe romper la operación.
+            // The DB row is already gone; an orphan file must not break the operation.
         }
     }
 }

@@ -5,6 +5,7 @@ using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.Enums;
@@ -53,6 +54,7 @@ public class SpacesController : ControllerBase
             {
                 Id = i.Id,
                 Url = Request.ToAbsoluteUrl(i.Url)!,
+                ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(i.Url))!,
                 SortOrder = i.SortOrder
             })
             .ToList()
@@ -186,7 +188,7 @@ public class SpacesController : ControllerBase
         if (space == null)
             return NotFound(new { message = "Espacio no encontrado." });
 
-        var (extension, error) = file.ValidateImage();
+        var (_, error) = file.ValidateImage();
         if (error != null)
             return BadRequest(new { message = error });
 
@@ -195,7 +197,16 @@ public class SpacesController : ControllerBase
             return BadRequest(new { message = $"Máximo {MaxImagesPerSpace} imágenes por espacio." });
 
         await using var stream = file.OpenReadStream();
-        var relativePath = await _storage.SaveAsync(stream, $"spaces/{id}", extension!, ct);
+
+        StoredImage stored;
+        try
+        {
+            stored = await _storage.SaveImageAsync(stream, $"spaces/{id}", ct);
+        }
+        catch (InvalidImageException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
 
         SpaceImage saved;
         try
@@ -204,12 +215,12 @@ public class SpacesController : ControllerBase
             {
                 OrganizationId = orgId,
                 SpaceId = id,
-                Url = relativePath
+                Url = stored.Url
             });
         }
         catch
         {
-            _storage.Delete(relativePath);
+            _storage.DeleteImage(stored.Url);
             throw;
         }
 
@@ -217,6 +228,7 @@ public class SpacesController : ControllerBase
         {
             Id = saved.Id,
             Url = Request.ToAbsoluteUrl(saved.Url)!,
+            ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(saved.Url))!,
             SortOrder = saved.SortOrder
         });
     }
@@ -232,7 +244,7 @@ public class SpacesController : ControllerBase
             return NotFound(new { message = "Imagen no encontrada." });
 
         await _imageRepo.DeleteAsync(imageId, orgId);
-        _storage.Delete(image.Url);
+        _storage.DeleteImage(image.Url);
 
         return Ok(new { message = "Imagen eliminada." });
     }

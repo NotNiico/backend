@@ -1,8 +1,12 @@
 namespace Application.Interfaces;
 
+public record StoredImage(string Url, string ThumbnailUrl);
+
 public interface IFileStorage
 {
-    Task<string> SaveAsync(Stream content, string folder, string extension, CancellationToken ct = default);
+    Task<StoredImage> SaveImageAsync(Stream content, string folder, CancellationToken ct = default);
 
-    void Delete(string relativePath);
+    void DeleteImage(string relativePath);
+
+    string ThumbnailUrlFor(string relativePath);
 }
