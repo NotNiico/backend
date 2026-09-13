@@ -7,6 +7,7 @@ public class UserDto
     public string Email { get; set; } = null!;
     public string Role { get; set; } = null!;
     public int? OrganizationId { get; set; }
+    public string? OrganizationName { get; set; }
     public bool IsActive { get; set; }
     public bool MustChangePassword { get; set; }
     public bool InvitationPending { get; set; }

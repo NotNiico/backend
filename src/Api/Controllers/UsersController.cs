@@ -64,7 +64,12 @@ public class UsersController : ControllerBase
     {
         var user = await _userRepo.GetByIdAsync(GetUserId());
         if (user == null) return NotFound();
-        return Ok(ToDto(user));
+
+        var dto = ToDto(user);
+        if (user.OrganizationId is int orgId)
+            dto.OrganizationName = (await _orgRepo.GetByIdAsync(orgId))?.Name;
+
+        return Ok(dto);
     }
 
     [HttpPut("me")]

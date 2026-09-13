@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepo;
+    private readonly IOrganizationRepository _orgRepo;
     private readonly IJwtService _jwtService;
     private readonly IRefreshTokenRepository _refreshTokenRepo;
     private readonly IEmailService _emailService;
@@ -17,6 +18,7 @@ public class AuthService : IAuthService
 
     public AuthService(
         IUserRepository userRepo,
+        IOrganizationRepository orgRepo,
         IJwtService jwtService,
         IRefreshTokenRepository refreshTokenRepo,
         IEmailService emailService,
@@ -24,6 +26,7 @@ public class AuthService : IAuthService
         TimeProvider clock)
     {
         _userRepo = userRepo;
+        _orgRepo = orgRepo;
         _jwtService = jwtService;
         _refreshTokenRepo = refreshTokenRepo;
         _emailService = emailService;
@@ -77,6 +80,9 @@ public class AuthService : IAuthService
             Email = user.Email,
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
+            OrganizationName = user.OrganizationId is int orgId
+                ? (await _orgRepo.GetByIdAsync(orgId))?.Name
+                : null,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
             InvitationPending = !user.IsActive && user.InvitationToken != null,
