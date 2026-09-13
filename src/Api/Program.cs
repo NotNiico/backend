@@ -45,6 +45,8 @@ builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 
+builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
+
 // Almacenamiento de imágenes en {contentRoot}/wwwroot/uploads
 var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 builder.Services.AddSingleton<IFileStorage>(_ => new LocalFileStorage(webRootPath));

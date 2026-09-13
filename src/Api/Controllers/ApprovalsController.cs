@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Time;
 using Domain.Entities;
 
 [ApiController]
@@ -17,23 +18,29 @@ public class ApprovalsController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly TimeProvider _clock;
 
     public ApprovalsController(
         IApprovalRepository approvalRepo,
         IReservationRepository reservationRepo,
         ICheckinRepository checkinRepo,
-        IOrganizationRepository orgRepo)
+        IOrganizationRepository orgRepo,
+        TimeProvider clock)
     {
         _approvalRepo = approvalRepo;
         _reservationRepo = reservationRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
+        _clock = clock;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+    private bool HasEnded(Approval approval) =>
+        approval.Reservation != null && approval.Reservation.EndTime <= _clock.UtcNow();
 
     private static ApprovalDto ToDto(Approval a) => new()
     {
@@ -99,6 +106,9 @@ public class ApprovalsController : ControllerBase
         if (approval.Status != "Pending")
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
 
+        if (HasEnded(approval))
+            return BadRequest(new { message = "La reserva ya terminó; la solicitud venció." });
+
         await _approvalRepo.DecideAsync(id, approverId, "Approved", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
@@ -133,6 +143,9 @@ public class ApprovalsController : ControllerBase
 
         if (approval.Status != "Pending")
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
+
+        if (HasEnded(approval))
+            return BadRequest(new { message = "La reserva ya terminó; la solicitud venció." });
 
         await _approvalRepo.DecideAsync(id, approverId, "Rejected", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Rejected", orgId);

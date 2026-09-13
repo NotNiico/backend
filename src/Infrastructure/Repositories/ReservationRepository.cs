@@ -225,6 +225,34 @@ public class ReservationRepository : IReservationRepository
         return rows > 0;
     }
 
+    public async Task<int> ExpirePendingAsync(DateTime utcNow)
+    {
+        using var conn = CreateConnection();
+        return await conn.ExecuteScalarAsync<int>(@"
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+
+            UPDATE a
+            SET a.Status = 'Expired'
+            FROM Approvals a
+            INNER JOIN Reservations r ON a.ReservationId = r.Id
+            WHERE a.Status = 'Pending'
+              AND r.Status = 'Pending'
+              AND r.EndTime <= @Now;
+
+            UPDATE Reservations
+            SET Status = 'Expired'
+            WHERE Status = 'Pending'
+              AND EndTime <= @Now;
+
+            DECLARE @expired INT = @@ROWCOUNT;
+
+            COMMIT;
+
+            SELECT @expired;",
+            new { Now = utcNow });
+    }
+
     public async Task<bool> DeleteAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
