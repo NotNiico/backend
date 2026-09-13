@@ -239,6 +239,9 @@ public class ReservationsController : ControllerBase
         if (!IsAdmin() && reservation.UserId != GetUserId())
             return Forbid();
 
+        if (reservation.EndTime <= _clock.UtcNow())
+            return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
+
         await _reservationRepo.DeleteAsync(id, orgId);
         return Ok(new { message = "Reserva cancelada." });
     }
