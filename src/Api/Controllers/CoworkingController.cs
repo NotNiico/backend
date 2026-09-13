@@ -22,6 +22,7 @@ public class CoworkingController : ControllerBase
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly IFileStorage _storage;
     private readonly TimeProvider _clock;
 
     public CoworkingController(
@@ -31,6 +32,7 @@ public class CoworkingController : ControllerBase
         IApprovalRepository approvalRepo,
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
+        IFileStorage storage,
         TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
@@ -39,6 +41,7 @@ public class CoworkingController : ControllerBase
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
+        _storage = storage;
         _clock = clock;
     }
 
@@ -62,6 +65,7 @@ public class CoworkingController : ControllerBase
             {
                 Id = i.Id,
                 Url = Request.ToAbsoluteUrl(i.Url)!,
+                ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(i.Url))!,
                 SortOrder = i.SortOrder
             })
             .ToList()
