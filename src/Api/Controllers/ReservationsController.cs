@@ -62,6 +62,7 @@ public class ReservationsController : ControllerBase
         Purpose = r.Purpose,
         Status = r.Status,
         CreatedAt = r.CreatedAt,
+        HasCheckin = r.HasCheckin,
         ApprovalComments = r.Approval?.Comments,
         ApprovalDecidedAt = r.Approval?.DecidedAt,
         ApproverName = r.Approval?.Approver?.FullName

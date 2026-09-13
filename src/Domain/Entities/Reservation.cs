@@ -18,6 +18,7 @@ public class Reservation
 
     public User User { get; set; } = null!;
     public string? TargetName { get; set; }
+    public bool HasCheckin { get; set; }
     public Approval? Approval { get; set; }
     public Checkin? Checkin { get; set; }
 }

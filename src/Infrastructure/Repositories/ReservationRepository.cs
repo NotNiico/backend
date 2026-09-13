@@ -24,6 +24,8 @@ public class ReservationRepository : IReservationRepository
             r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
             r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
             CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
+            CAST(CASE WHEN EXISTS (SELECT 1 FROM Checkins c WHERE c.ReservationId = r.Id)
+                 THEN 1 ELSE 0 END AS bit) AS HasCheckin,
             u.Id, u.OrganizationId, u.Email, u.FullName,
             a.Id, a.Status, a.Comments, a.DecidedAt,
             ap.Id, ap.FullName
