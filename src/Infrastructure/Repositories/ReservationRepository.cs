@@ -93,8 +93,10 @@ public class ReservationRepository : IReservationRepository
 
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
         int organizationId, int? userId, string[]? statuses, DateTime? from, DateTime? to, ReservationType? type,
-        string? search, int page, int pageSize)
+        string? search, ReservationListType? listType, DateTime utcNow, int page, int pageSize)
     {
+        const string live = "r.Status IN ('Pending', 'Confirmed') AND r.EndTime > @Now";
+
         var where = "WHERE r.OrganizationId = @OrgId";
 
         if (userId.HasValue)        where += " AND r.UserId = @UserId";
@@ -102,9 +104,15 @@ public class ReservationRepository : IReservationRepository
         if (from.HasValue)          where += " AND r.EndTime > @From";
         if (to.HasValue)            where += " AND r.StartTime < @To";
         if (type.HasValue)          where += " AND r.Type = @Type";
+        if (listType == ReservationListType.Upcoming) where += $" AND {live}";
+        if (listType == ReservationListType.History)  where += $" AND NOT ({live})";
         if (!string.IsNullOrWhiteSpace(search))
             where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
                 OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search)";
+
+        var orderBy = listType == ReservationListType.Upcoming
+            ? "ORDER BY r.StartTime ASC, r.Id"
+            : "ORDER BY r.StartTime DESC, r.Id";
 
         var p = new
         {
@@ -114,6 +122,7 @@ public class ReservationRepository : IReservationRepository
             From = from,
             To = to,
             Type = type.HasValue ? type.Value.ToString() : null,
+            Now = utcNow,
             Search = string.IsNullOrWhiteSpace(search) ? null : SqlLike.Contains(search),
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
@@ -124,7 +133,7 @@ public class ReservationRepository : IReservationRepository
             INNER JOIN Users u ON r.UserId = u.Id
             LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
             LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id {where}";
-        var dataSql  = $"{SelectWithUserAndTarget} {where} ORDER BY r.StartTime DESC, r.Id " +
+        var dataSql  = $"{SelectWithUserAndTarget} {where} {orderBy} " +
                        "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
         using var conn = CreateConnection();

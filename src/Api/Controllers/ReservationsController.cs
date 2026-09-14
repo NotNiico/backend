@@ -75,6 +75,7 @@ public class ReservationsController : ControllerBase
         [FromQuery] DateTime? to,
         [FromQuery] ReservationType? type,
         [FromQuery] string? search,
+        [FromQuery] ReservationListType? listType,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
@@ -86,7 +87,8 @@ public class ReservationsController : ControllerBase
 
         var statuses = status?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        var result = await _reservationRepo.GetFilteredAsync(orgId, userId, statuses, from, to, type, search, page, pageSize);
+        var result = await _reservationRepo.GetFilteredAsync(
+            orgId, userId, statuses, from, to, type, search, listType, _clock.UtcNow(), page, pageSize);
         return Ok(new
         {
             result.Page,
