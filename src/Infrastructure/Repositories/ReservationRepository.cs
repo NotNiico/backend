@@ -92,13 +92,13 @@ public class ReservationRepository : IReservationRepository
     }
 
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
-        int organizationId, int? userId, string? status, DateTime? from, DateTime? to, ReservationType? type,
+        int organizationId, int? userId, string[]? statuses, DateTime? from, DateTime? to, ReservationType? type,
         string? search, int page, int pageSize)
     {
         var where = "WHERE r.OrganizationId = @OrgId";
 
         if (userId.HasValue)        where += " AND r.UserId = @UserId";
-        if (!string.IsNullOrEmpty(status)) where += " AND r.Status = @Status";
+        if (statuses is { Length: > 0 }) where += " AND r.Status IN @Statuses";
         if (from.HasValue)          where += " AND r.EndTime > @From";
         if (to.HasValue)            where += " AND r.StartTime < @To";
         if (type.HasValue)          where += " AND r.Type = @Type";
@@ -110,7 +110,7 @@ public class ReservationRepository : IReservationRepository
         {
             OrgId = organizationId,
             UserId = userId,
-            Status = status,
+            Statuses = statuses,
             From = from,
             To = to,
             Type = type.HasValue ? type.Value.ToString() : null,

@@ -84,7 +84,9 @@ public class ReservationsController : ControllerBase
         var orgId = GetOrganizationId();
         int? userId = IsAdmin() ? null : GetUserId();
 
-        var result = await _reservationRepo.GetFilteredAsync(orgId, userId, status, from, to, type, search, page, pageSize);
+        var statuses = status?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var result = await _reservationRepo.GetFilteredAsync(orgId, userId, statuses, from, to, type, search, page, pageSize);
         return Ok(new
         {
             result.Page,
