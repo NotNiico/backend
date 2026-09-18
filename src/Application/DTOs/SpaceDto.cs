@@ -14,4 +14,5 @@ public class SpaceDto
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<SpaceImageDto> Images { get; set; } = new();
+    public List<BusinessHoursDto> BusinessHours { get; set; } = new();
 }

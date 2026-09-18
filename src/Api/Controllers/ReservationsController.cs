@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Scheduling;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -133,6 +134,8 @@ public class ReservationsController : ControllerBase
         if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
             return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
+        var org = await _orgRepo.GetByIdAsync(orgId);
+
         bool requiresApproval;
 
         if (dto.Type == ReservationType.Space)
@@ -147,6 +150,16 @@ public class ReservationsController : ControllerBase
             var space = await _spaceRepo.GetByIdAsync(dto.TargetId, orgId);
             if (space == null)
                 return BadRequest(new { message = "Espacio no encontrado." });
+
+            var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+
+            var outsideHours = BusinessHoursPolicy.Validate(
+                space.BusinessHours,
+                AppTimeZone.ToLocal(dto.StartTime, zone),
+                AppTimeZone.ToLocal(dto.EndTime, zone));
+
+            if (outsideHours != null)
+                return BadRequest(new { message = outsideHours });
 
             if (await _reservationRepo.HasSpaceOverlapAsync(dto.TargetId, dto.StartTime, dto.EndTime))
                 return Conflict(new { message = "El espacio ya está reservado en ese horario." });
@@ -215,7 +228,6 @@ public class ReservationsController : ControllerBase
         else
         {
             // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
-            var org = await _orgRepo.GetByIdAsync(orgId);
             if (org?.CheckinEnabled == true)
             {
                 await _checkinRepo.CreateAsync(new Checkin

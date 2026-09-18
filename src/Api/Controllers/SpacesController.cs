@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
+using Application.Scheduling;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -57,6 +58,10 @@ public class SpacesController : ControllerBase
                 ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(i.Url))!,
                 SortOrder = i.SortOrder
             })
+            .ToList(),
+        BusinessHours = s.BusinessHours
+            .OrderBy(h => h.DayOfWeek)
+            .Select(BusinessHoursPolicy.ToDto)
             .ToList()
     };
 
@@ -101,6 +106,16 @@ public class SpacesController : ControllerBase
         };
 
         var id = await _spaceRepo.CreateAsync(space);
+
+        var hours = BusinessHoursPolicy.Default(id);
+        if (dto.BusinessHours is { Count: > 0 })
+        {
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+                return BadRequest(new { message = error });
+            hours = parsed;
+        }
+        await _spaceRepo.ReplaceBusinessHoursAsync(id, hours);
+
         var created = await _spaceRepo.GetByIdAsync(id, orgId);
 
         return CreatedAtAction(nameof(GetById), new { id }, ToDto(created!));
@@ -126,7 +141,19 @@ public class SpacesController : ControllerBase
         existing.RequiresApproval = dto.RequiresApproval;
         existing.IsActive = dto.IsActive;
 
+        List<BusinessHours>? hours = null;
+        if (dto.BusinessHours is { Count: > 0 })
+        {
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+                return BadRequest(new { message = error });
+            hours = parsed;
+        }
+
         await _spaceRepo.UpdateAsync(existing);
+
+        if (hours != null)
+            await _spaceRepo.ReplaceBusinessHoursAsync(id, hours);
+
         return Ok(new { message = "Espacio actualizado." });
     }
 

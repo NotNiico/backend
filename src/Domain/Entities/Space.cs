@@ -19,4 +19,5 @@ public class Space
     public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();
     public ICollection<CoworkingRate> Rates { get; set; } = new List<CoworkingRate>();
     public ICollection<SpaceImage> Images { get; set; } = new List<SpaceImage>();
+    public ICollection<BusinessHours> BusinessHours { get; set; } = new List<BusinessHours>();
 }

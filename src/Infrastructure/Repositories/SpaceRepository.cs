@@ -35,6 +35,10 @@ public class SpaceRepository : ISpaceRepository
         SELECT si.Id, si.OrganizationId, si.SpaceId, si.Url, si.SortOrder, si.CreatedAt
         FROM SpaceImages si";
 
+    private const string SelectBusinessHoursColumns = @"
+        SELECT bh.Id, bh.SpaceId, bh.DayOfWeek, bh.IsOpen, bh.OpenTime, bh.CloseTime
+        FROM SpaceBusinessHours bh";
+
     private static void AttachImages(IEnumerable<Space> spaces, IEnumerable<SpaceImage> images)
     {
         var bySpace = images
@@ -46,6 +50,17 @@ public class SpaceRepository : ISpaceRepository
                 space.Images = list;
     }
 
+    private static void AttachBusinessHours(IEnumerable<Space> spaces, IEnumerable<BusinessHours> hours)
+    {
+        var bySpace = hours
+            .GroupBy(h => h.SpaceId)
+            .ToDictionary(g => g.Key, g => (ICollection<BusinessHours>)g.ToList());
+
+        foreach (var space in spaces)
+            if (bySpace.TryGetValue(space.Id, out var list))
+                space.BusinessHours = list;
+    }
+
     public async Task<Space?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
@@ -54,15 +69,21 @@ public class SpaceRepository : ISpaceRepository
 
             {SelectImagesColumns}
             WHERE si.SpaceId = @Id AND si.OrganizationId = @OrgId
-            ORDER BY si.SortOrder, si.Id;",
+            ORDER BY si.SortOrder, si.Id;
+
+            {SelectBusinessHoursColumns}
+            WHERE bh.SpaceId = @Id
+            ORDER BY bh.DayOfWeek;",
             new { Id = id, OrgId = organizationId });
 
         var space = await multi.ReadSingleOrDefaultAsync<Space>();
         var images = await multi.ReadAsync<SpaceImage>();
+        var hours = await multi.ReadAsync<BusinessHours>();
 
         if (space == null) return null;
 
         AttachImages(new[] { space }, images);
+        AttachBusinessHours(new[] { space }, hours);
         return space;
     }
 
@@ -75,13 +96,20 @@ public class SpaceRepository : ISpaceRepository
             {SelectImagesColumns}
             INNER JOIN Spaces s ON si.SpaceId = s.Id
             WHERE si.OrganizationId = @OrgId AND s.IsActive = 1
-            ORDER BY si.SpaceId, si.SortOrder, si.Id;",
+            ORDER BY si.SpaceId, si.SortOrder, si.Id;
+
+            {SelectBusinessHoursColumns}
+            INNER JOIN Spaces s ON bh.SpaceId = s.Id
+            WHERE s.OrganizationId = @OrgId AND s.IsActive = 1
+            ORDER BY bh.SpaceId, bh.DayOfWeek;",
             new { OrgId = organizationId });
 
         var spaces = (await multi.ReadAsync<Space>()).ToList();
         var images = await multi.ReadAsync<SpaceImage>();
+        var hours = await multi.ReadAsync<BusinessHours>();
 
         AttachImages(spaces, images);
+        AttachBusinessHours(spaces, hours);
         return spaces;
     }
 
@@ -150,6 +178,33 @@ public class SpaceRepository : ISpaceRepository
             WHERE Id = @Id AND OrganizationId = @OrganizationId", space);
 
         return rows > 0;
+    }
+
+    public async Task ReplaceBusinessHoursAsync(int spaceId, IEnumerable<BusinessHours> hours)
+    {
+        var rows = hours.Select(h => new
+        {
+            SpaceId = spaceId,
+            DayOfWeek = (byte)h.DayOfWeek,
+            h.IsOpen,
+            h.OpenTime,
+            h.CloseTime,
+        }).ToList();
+
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+
+        await conn.ExecuteAsync(
+            "DELETE FROM SpaceBusinessHours WHERE SpaceId = @SpaceId",
+            new { SpaceId = spaceId }, tx);
+
+        await conn.ExecuteAsync(@"
+            INSERT INTO SpaceBusinessHours (SpaceId, DayOfWeek, IsOpen, OpenTime, CloseTime)
+            VALUES (@SpaceId, @DayOfWeek, @IsOpen, @OpenTime, @CloseTime)",
+            rows, tx);
+
+        tx.Commit();
     }
 
     public async Task<bool> DeleteAsync(int id, int organizationId)
