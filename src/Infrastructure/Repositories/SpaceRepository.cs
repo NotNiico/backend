@@ -126,12 +126,21 @@ public class SpaceRepository : ISpaceRepository
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.IsCoworking = 1 AND s.IsActive = 1
               AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
-            ORDER BY si.SpaceId, si.SortOrder, si.Id;");
+            ORDER BY si.SpaceId, si.SortOrder, si.Id;
+
+            {SelectBusinessHoursColumns}
+            INNER JOIN Spaces s ON bh.SpaceId = s.Id
+            INNER JOIN Organizations o ON s.OrganizationId = o.Id
+            WHERE s.IsCoworking = 1 AND s.IsActive = 1
+              AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
+            ORDER BY bh.SpaceId, bh.DayOfWeek;");
 
         var spaces = (await multi.ReadAsync<Space>()).ToList();
         var images = await multi.ReadAsync<SpaceImage>();
+        var hours = await multi.ReadAsync<BusinessHours>();
 
         AttachImages(spaces, images);
+        AttachBusinessHours(spaces, hours);
         return spaces;
     }
 
@@ -146,15 +155,21 @@ public class SpaceRepository : ISpaceRepository
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.Id = @Id AND s.IsCoworking = 1 AND s.IsActive = 1
               AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
-            ORDER BY si.SortOrder, si.Id;",
+            ORDER BY si.SortOrder, si.Id;
+
+            {SelectBusinessHoursColumns}
+            WHERE bh.SpaceId = @Id
+            ORDER BY bh.DayOfWeek;",
             new { Id = id });
 
         var space = await multi.ReadSingleOrDefaultAsync<Space>();
         var images = await multi.ReadAsync<SpaceImage>();
+        var hours = await multi.ReadAsync<BusinessHours>();
 
         if (space == null) return null;
 
         AttachImages(new[] { space }, images);
+        AttachBusinessHours(new[] { space }, hours);
         return space;
     }
 
