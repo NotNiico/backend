@@ -22,4 +22,9 @@ public class CreateSpaceDto
     public bool HasSound { get; set; }
     public bool IsCoworking { get; set; }
     public bool RequiresApproval { get; set; }
+
+    public int? MinDurationMinutes { get; set; }
+    public int? MaxDurationMinutes { get; set; }
+
+    public List<BusinessHoursDto>? BusinessHours { get; set; }
 }

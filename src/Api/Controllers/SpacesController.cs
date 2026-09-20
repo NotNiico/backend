@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
+using Application.Scheduling;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -48,6 +49,8 @@ public class SpacesController : ControllerBase
         IsCoworking = s.IsCoworking,
         RequiresApproval = s.RequiresApproval,
         IsActive = s.IsActive,
+        MinDurationMinutes = s.MinDurationMinutes,
+        MaxDurationMinutes = s.MaxDurationMinutes,
         CreatedAt = s.CreatedAt,
         Images = s.Images
             .Select(i => new SpaceImageDto
@@ -57,6 +60,10 @@ public class SpacesController : ControllerBase
                 ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(i.Url))!,
                 SortOrder = i.SortOrder
             })
+            .ToList(),
+        BusinessHours = s.BusinessHours
+            .OrderBy(h => h.DayOfWeek)
+            .Select(BusinessHoursPolicy.ToDto)
             .ToList()
     };
 
@@ -87,6 +94,12 @@ public class SpacesController : ControllerBase
     {
         var orgId = GetOrganizationId();
 
+        var minDuration = dto.MinDurationMinutes ?? BusinessHoursPolicy.DefaultMinDurationMinutes;
+        var maxDuration = dto.MaxDurationMinutes ?? BusinessHoursPolicy.DefaultMaxDurationMinutes;
+
+        if (BusinessHoursPolicy.ValidateDurationLimits(minDuration, maxDuration) is { } limitsError)
+            return BadRequest(new { message = limitsError });
+
         var space = new Space
         {
             OrganizationId = orgId,
@@ -97,10 +110,22 @@ public class SpacesController : ControllerBase
             HasProjector = dto.HasProjector,
             HasSound = dto.HasSound,
             IsCoworking = dto.IsCoworking,
-            RequiresApproval = dto.RequiresApproval
+            RequiresApproval = dto.RequiresApproval,
+            MinDurationMinutes = minDuration,
+            MaxDurationMinutes = maxDuration
         };
 
         var id = await _spaceRepo.CreateAsync(space);
+
+        var hours = BusinessHoursPolicy.Default(id);
+        if (dto.BusinessHours is { Count: > 0 })
+        {
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+                return BadRequest(new { message = error });
+            hours = parsed;
+        }
+        await _spaceRepo.ReplaceBusinessHoursAsync(id, hours);
+
         var created = await _spaceRepo.GetByIdAsync(id, orgId);
 
         return CreatedAtAction(nameof(GetById), new { id }, ToDto(created!));
@@ -125,8 +150,26 @@ public class SpacesController : ControllerBase
         existing.IsCoworking = dto.IsCoworking;
         existing.RequiresApproval = dto.RequiresApproval;
         existing.IsActive = dto.IsActive;
+        existing.MinDurationMinutes = dto.MinDurationMinutes ?? existing.MinDurationMinutes;
+        existing.MaxDurationMinutes = dto.MaxDurationMinutes ?? existing.MaxDurationMinutes;
+
+        if (BusinessHoursPolicy.ValidateDurationLimits(
+                existing.MinDurationMinutes, existing.MaxDurationMinutes) is { } limitsError)
+            return BadRequest(new { message = limitsError });
+
+        List<BusinessHours>? hours = null;
+        if (dto.BusinessHours is { Count: > 0 })
+        {
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+                return BadRequest(new { message = error });
+            hours = parsed;
+        }
 
         await _spaceRepo.UpdateAsync(existing);
+
+        if (hours != null)
+            await _spaceRepo.ReplaceBusinessHoursAsync(id, hours);
+
         return Ok(new { message = "Espacio actualizado." });
     }
 

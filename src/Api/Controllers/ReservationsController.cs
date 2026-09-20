@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Scheduling;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -133,20 +134,30 @@ public class ReservationsController : ControllerBase
         if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
             return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
+        var org = await _orgRepo.GetByIdAsync(orgId);
+
         bool requiresApproval;
 
         if (dto.Type == ReservationType.Space)
         {
-            // Los espacios solo pueden reservarse por bloques de horas.
-            if (duration.TotalHours > 12)
-                return BadRequest(new { message = "La duración máxima de una reserva de espacio es 12 horas." });
-
             if (dto.Quantity != null)
                 return BadRequest(new { message = "Las reservas de espacio no llevan cantidad." });
 
             var space = await _spaceRepo.GetByIdAsync(dto.TargetId, orgId);
             if (space == null)
                 return BadRequest(new { message = "Espacio no encontrado." });
+
+            var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+
+            var outsideHours = BusinessHoursPolicy.Validate(
+                space.BusinessHours,
+                space.MinDurationMinutes,
+                space.MaxDurationMinutes,
+                AppTimeZone.ToLocal(dto.StartTime, zone),
+                AppTimeZone.ToLocal(dto.EndTime, zone));
+
+            if (outsideHours != null)
+                return BadRequest(new { message = outsideHours });
 
             if (await _reservationRepo.HasSpaceOverlapAsync(dto.TargetId, dto.StartTime, dto.EndTime))
                 return Conflict(new { message = "El espacio ya está reservado en ese horario." });
@@ -215,7 +226,6 @@ public class ReservationsController : ControllerBase
         else
         {
             // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
-            var org = await _orgRepo.GetByIdAsync(orgId);
             if (org?.CheckinEnabled == true)
             {
                 await _checkinRepo.CreateAsync(new Checkin

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.DTOs.Coworking;
 using Application.Interfaces;
+using Application.Scheduling;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -176,15 +177,25 @@ public class CoworkingController : ControllerBase
         if (duration.TotalMinutes < 15)
             return BadRequest(new { message = "La duración mínima es 15 minutos." });
 
-        if (duration.TotalHours > 12)
-            return BadRequest(new { message = "La duración máxima es 12 horas." });
-
         if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
             return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(dto.SpaceId);
         if (space == null)
             return NotFound(new { message = "Espacio no encontrado o no disponible para coworking." });
+
+        var org = await _orgRepo.GetByIdAsync(space.OrganizationId);
+        var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+
+        var outsideHours = BusinessHoursPolicy.Validate(
+            space.BusinessHours,
+            space.MinDurationMinutes,
+            space.MaxDurationMinutes,
+            AppTimeZone.ToLocal(dto.StartTime, zone),
+            AppTimeZone.ToLocal(dto.EndTime, zone));
+
+        if (outsideHours != null)
+            return BadRequest(new { message = outsideHours });
 
         if (await _reservationRepo.HasSpaceOverlapAsync(dto.SpaceId, dto.StartTime, dto.EndTime))
             return Conflict(new { message = "El espacio ya está reservado en ese horario." });
@@ -215,7 +226,6 @@ public class CoworkingController : ControllerBase
         else
         {
             // El QR de check-in solo se genera si la organización dueña del espacio tiene el check-in habilitado.
-            var org = await _orgRepo.GetByIdAsync(space.OrganizationId);
             if (org?.CheckinEnabled == true)
             {
                 await _checkinRepo.CreateAsync(new Checkin

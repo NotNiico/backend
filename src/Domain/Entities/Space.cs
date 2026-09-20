@@ -12,6 +12,8 @@ public class Space
     public bool IsCoworking { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; }
+    public int MinDurationMinutes { get; set; }
+    public int MaxDurationMinutes { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? OrganizationName { get; set; }
 
@@ -19,4 +21,5 @@ public class Space
     public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();
     public ICollection<CoworkingRate> Rates { get; set; } = new List<CoworkingRate>();
     public ICollection<SpaceImage> Images { get; set; } = new List<SpaceImage>();
+    public ICollection<BusinessHours> BusinessHours { get; set; } = new List<BusinessHours>();
 }

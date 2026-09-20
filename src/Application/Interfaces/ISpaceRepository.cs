@@ -11,4 +11,5 @@ public interface ISpaceRepository
     Task<int> CreateAsync(Space space);
     Task<bool> UpdateAsync(Space space);
     Task<bool> DeleteAsync(int id, int organizationId);
+    Task ReplaceBusinessHoursAsync(int spaceId, IEnumerable<BusinessHours> hours);
 }

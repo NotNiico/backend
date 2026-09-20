@@ -13,6 +13,9 @@ public static class AppTimeZone
         return TimeZoneInfo.Utc;
     }
 
+    public static DateTime ToLocal(DateTime utc, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
+
     public static DateTime ToUtc(DateTime localWallClock, TimeZoneInfo zone)
     {
         var local = DateTime.SpecifyKind(localWallClock, DateTimeKind.Unspecified);

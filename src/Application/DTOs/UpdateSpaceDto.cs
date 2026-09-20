@@ -23,4 +23,9 @@ public class UpdateSpaceDto
     public bool IsCoworking { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; }
+
+    public int? MinDurationMinutes { get; set; }
+    public int? MaxDurationMinutes { get; set; }
+
+    public List<BusinessHoursDto>? BusinessHours { get; set; }
 }
