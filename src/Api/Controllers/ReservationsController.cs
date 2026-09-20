@@ -166,6 +166,9 @@ public class ReservationsController : ControllerBase
         }
         else if (dto.Type == ReservationType.Resource)
         {
+            if (User.IsInRole("EmpleadoExterno"))
+                return BadRequest(new { message = "Los usuarios externos solo pueden reservar espacios." });
+
             // Los recursos pueden reservarse por períodos prolongados (días, meses).
             if (duration.TotalDays > 365)
                 return BadRequest(new { message = "La duración máxima de una reserva de recurso es 365 días." });
