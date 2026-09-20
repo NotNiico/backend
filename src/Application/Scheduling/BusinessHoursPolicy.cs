@@ -11,6 +11,11 @@ public static class BusinessHoursPolicy
     public static readonly TimeOnly DefaultOpen = new(8, 0);
     public static readonly TimeOnly DefaultClose = new(19, 0);
 
+    public const int DefaultMinDurationMinutes = 60;
+    public const int DefaultMaxDurationMinutes = 720;
+    public const int AbsoluteMinDurationMinutes = 5;
+    public const int AbsoluteMaxDurationMinutes = 1440;
+
     private static readonly string[] DayNames =
         ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
 
@@ -84,8 +89,26 @@ public static class BusinessHoursPolicy
         return true;
     }
 
+    public static string? ValidateDurationLimits(int minMinutes, int maxMinutes)
+    {
+        if (minMinutes < AbsoluteMinDurationMinutes)
+            return $"La duración mínima no puede ser menor a {AbsoluteMinDurationMinutes} minutos.";
+
+        if (maxMinutes > AbsoluteMaxDurationMinutes)
+            return "La duración máxima no puede superar las 24 horas.";
+
+        if (maxMinutes < minMinutes)
+            return "La duración máxima tiene que ser mayor o igual a la mínima.";
+
+        return null;
+    }
+
     public static string? Validate(
-        IEnumerable<BusinessHours> schedule, DateTime localStart, DateTime localEnd)
+        IEnumerable<BusinessHours> schedule,
+        int minDurationMinutes,
+        int maxDurationMinutes,
+        DateTime localStart,
+        DateTime localEnd)
     {
         if (localStart.Date != localEnd.Date)
             return "La reserva tiene que empezar y terminar el mismo día.";
@@ -103,7 +126,34 @@ public static class BusinessHoursPolicy
                  + $"{day.OpenTime.ToString(TimeFormat, CultureInfo.InvariantCulture)} a "
                  + $"{day.CloseTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}.";
 
+        var durationMinutes = (int)(localEnd - localStart).TotalMinutes;
+
+        if (durationMinutes < minDurationMinutes)
+            return $"La reserva mínima en este espacio es de {FormatDuration(minDurationMinutes)}.";
+
+        if (durationMinutes > maxDurationMinutes)
+            return $"La reserva máxima en este espacio es de {FormatDuration(maxDurationMinutes)}.";
+
+        if (durationMinutes % minDurationMinutes != 0)
+            return $"La duración tiene que ser múltiplo de {FormatDuration(minDurationMinutes)}.";
+
+        var offsetFromOpen = (int)(start - day.OpenTime).TotalMinutes;
+        if (offsetFromOpen % minDurationMinutes != 0)
+            return $"Los horarios de este espacio arrancan cada {FormatDuration(minDurationMinutes)} "
+                 + $"desde las {day.OpenTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}.";
+
         return null;
+    }
+
+    public static string FormatDuration(int minutes)
+    {
+        if (minutes % 60 == 0)
+            return minutes == 60 ? "1 hora" : $"{minutes / 60} horas";
+
+        if (minutes > 60)
+            return $"{minutes / 60} h {minutes % 60} min";
+
+        return $"{minutes} minutos";
     }
 
     private static bool TryParseTime(string? value, out TimeOnly time) =>

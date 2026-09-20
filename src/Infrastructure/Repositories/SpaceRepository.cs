@@ -19,12 +19,14 @@ public class SpaceRepository : ISpaceRepository
 
     private const string SelectColumns = @"
         SELECT Id, OrganizationId, Name, Description, Capacity, Type,
-               HasProjector, HasSound, IsCoworking, RequiresApproval, IsActive, CreatedAt
+               HasProjector, HasSound, IsCoworking, RequiresApproval, IsActive,
+               MinDurationMinutes, MaxDurationMinutes, CreatedAt
         FROM Spaces";
 
     private const string SelectCoworkingPublic = @"
         SELECT s.Id, s.OrganizationId, s.Name, s.Description, s.Capacity, s.Type,
-               s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive, s.CreatedAt,
+               s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive,
+               s.MinDurationMinutes, s.MaxDurationMinutes, s.CreatedAt,
                o.Name AS OrganizationName
         FROM Spaces s
         INNER JOIN Organizations o ON s.OrganizationId = o.Id
@@ -161,10 +163,12 @@ public class SpaceRepository : ISpaceRepository
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
             INSERT INTO Spaces (OrganizationId, Name, Description, Capacity, Type,
-                                HasProjector, HasSound, IsCoworking, RequiresApproval, IsActive)
+                                HasProjector, HasSound, IsCoworking, RequiresApproval, IsActive,
+                                MinDurationMinutes, MaxDurationMinutes)
             OUTPUT INSERTED.Id
             VALUES (@OrganizationId, @Name, @Description, @Capacity, @Type,
-                    @HasProjector, @HasSound, @IsCoworking, @RequiresApproval, 1)", space);
+                    @HasProjector, @HasSound, @IsCoworking, @RequiresApproval, 1,
+                    @MinDurationMinutes, @MaxDurationMinutes)", space);
     }
 
     public async Task<bool> UpdateAsync(Space space)
@@ -174,7 +178,8 @@ public class SpaceRepository : ISpaceRepository
             UPDATE Spaces
             SET Name = @Name, Description = @Description, Capacity = @Capacity, Type = @Type,
                 HasProjector = @HasProjector, HasSound = @HasSound, IsCoworking = @IsCoworking,
-                RequiresApproval = @RequiresApproval, IsActive = @IsActive
+                RequiresApproval = @RequiresApproval, IsActive = @IsActive,
+                MinDurationMinutes = @MinDurationMinutes, MaxDurationMinutes = @MaxDurationMinutes
             WHERE Id = @Id AND OrganizationId = @OrganizationId", space);
 
         return rows > 0;

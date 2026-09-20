@@ -12,6 +12,8 @@ public class Space
     public bool IsCoworking { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; }
+    public int MinDurationMinutes { get; set; }
+    public int MaxDurationMinutes { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? OrganizationName { get; set; }
 

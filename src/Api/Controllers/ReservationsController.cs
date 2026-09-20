@@ -140,10 +140,6 @@ public class ReservationsController : ControllerBase
 
         if (dto.Type == ReservationType.Space)
         {
-            // Los espacios solo pueden reservarse por bloques de horas.
-            if (duration.TotalHours > 12)
-                return BadRequest(new { message = "La duración máxima de una reserva de espacio es 12 horas." });
-
             if (dto.Quantity != null)
                 return BadRequest(new { message = "Las reservas de espacio no llevan cantidad." });
 
@@ -155,6 +151,8 @@ public class ReservationsController : ControllerBase
 
             var outsideHours = BusinessHoursPolicy.Validate(
                 space.BusinessHours,
+                space.MinDurationMinutes,
+                space.MaxDurationMinutes,
                 AppTimeZone.ToLocal(dto.StartTime, zone),
                 AppTimeZone.ToLocal(dto.EndTime, zone));
 
