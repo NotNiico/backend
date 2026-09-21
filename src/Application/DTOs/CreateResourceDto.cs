@@ -1,6 +1,7 @@
 namespace Application.DTOs;
 
 using System.ComponentModel.DataAnnotations;
+using Domain.Enums;
 
 public class CreateResourceDto
 {
@@ -19,4 +20,12 @@ public class CreateResourceDto
     public int Quantity { get; set; }
 
     public bool RequiresApproval { get; set; }
+
+    public BookingMode? BookingMode { get; set; }
+    public int? MinDurationMinutes { get; set; }
+    public int? MaxDurationMinutes { get; set; }
+    public int? MinDurationDays { get; set; }
+    public int? MaxDurationDays { get; set; }
+
+    public List<BusinessHoursDto>? BusinessHours { get; set; }
 }

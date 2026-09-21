@@ -16,16 +16,20 @@ public static class BusinessHoursPolicy
     public const int AbsoluteMinDurationMinutes = 5;
     public const int AbsoluteMaxDurationMinutes = 1440;
 
+    public const int DefaultMinDurationDays = 1;
+    public const int DefaultMaxDurationDays = 30;
+    public const int AbsoluteMaxDurationDays = 365;
+
     private static readonly string[] DayNames =
         ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
 
     public static string DayName(DayOfWeek day) => DayNames[(int)day];
 
-    public static IReadOnlyList<BusinessHours> Default(int spaceId) =>
+    public static IReadOnlyList<BusinessHours> Default(int ownerId) =>
         Enum.GetValues<DayOfWeek>()
             .Select(day => new BusinessHours
             {
-                SpaceId = spaceId,
+                OwnerId = ownerId,
                 DayOfWeek = day,
                 IsOpen = day != DayOfWeek.Saturday && day != DayOfWeek.Sunday,
                 OpenTime = DefaultOpen,
@@ -43,7 +47,7 @@ public static class BusinessHoursPolicy
 
     public static bool TryParse(
         IEnumerable<BusinessHoursDto> dto,
-        int spaceId,
+        int ownerId,
         out List<BusinessHours> hours,
         out string? error)
     {
@@ -72,7 +76,7 @@ public static class BusinessHoursPolicy
 
             hours.Add(new BusinessHours
             {
-                SpaceId = spaceId,
+                OwnerId = ownerId,
                 DayOfWeek = (DayOfWeek)day.DayOfWeek,
                 IsOpen = day.IsOpen,
                 OpenTime = open,
@@ -103,12 +107,30 @@ public static class BusinessHoursPolicy
         return null;
     }
 
+    public static string? ValidateDayLimits(int minDays, int maxDays)
+    {
+        if (minDays < 1)
+            return "El préstamo mínimo tiene que ser de al menos 1 día.";
+
+        if (maxDays > AbsoluteMaxDurationDays)
+            return "El préstamo máximo no puede superar los 365 días.";
+
+        if (maxDays < minDays)
+            return "El préstamo máximo tiene que ser mayor o igual al mínimo.";
+
+        return null;
+    }
+
+    public const string SpaceSubject = "este espacio";
+    public const string ResourceSubject = "este recurso";
+
     public static string? Validate(
         IEnumerable<BusinessHours> schedule,
         int minDurationMinutes,
         int maxDurationMinutes,
         DateTime localStart,
-        DateTime localEnd)
+        DateTime localEnd,
+        string subject = SpaceSubject)
     {
         if (localStart.Date != localEnd.Date)
             return "La reserva tiene que empezar y terminar el mismo día.";
@@ -116,34 +138,69 @@ public static class BusinessHoursPolicy
         var day = schedule.FirstOrDefault(h => h.DayOfWeek == localStart.DayOfWeek);
 
         if (day is null || !day.IsOpen)
-            return $"Este espacio no se puede reservar los {DayName(localStart.DayOfWeek)}.";
+            return $"No se puede reservar {subject} los {DayName(localStart.DayOfWeek)}.";
 
         var start = TimeOnly.FromDateTime(localStart);
         var end = TimeOnly.FromDateTime(localEnd);
 
         if (start < day.OpenTime || end > day.CloseTime)
-            return $"Los {DayName(localStart.DayOfWeek)} este espacio se puede reservar de "
+            return $"Los {DayName(localStart.DayOfWeek)} {subject} se puede reservar de "
                  + $"{day.OpenTime.ToString(TimeFormat, CultureInfo.InvariantCulture)} a "
                  + $"{day.CloseTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}.";
 
         var durationMinutes = (int)(localEnd - localStart).TotalMinutes;
 
         if (durationMinutes < minDurationMinutes)
-            return $"La reserva mínima en este espacio es de {FormatDuration(minDurationMinutes)}.";
+            return $"La reserva mínima de {subject} es de {FormatDuration(minDurationMinutes)}.";
 
         if (durationMinutes > maxDurationMinutes)
-            return $"La reserva máxima en este espacio es de {FormatDuration(maxDurationMinutes)}.";
+            return $"La reserva máxima de {subject} es de {FormatDuration(maxDurationMinutes)}.";
 
         if (durationMinutes % minDurationMinutes != 0)
             return $"La duración tiene que ser múltiplo de {FormatDuration(minDurationMinutes)}.";
 
         var offsetFromOpen = (int)(start - day.OpenTime).TotalMinutes;
         if (offsetFromOpen % minDurationMinutes != 0)
-            return $"Los horarios de este espacio arrancan cada {FormatDuration(minDurationMinutes)} "
+            return $"Los horarios de {subject} arrancan cada {FormatDuration(minDurationMinutes)} "
                  + $"desde las {day.OpenTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}.";
 
         return null;
     }
+
+    public static string? ValidateDaily(
+        IEnumerable<BusinessHours> schedule,
+        int minDays,
+        int maxDays,
+        DateTime localStart,
+        DateTime localEnd)
+    {
+        var first = schedule.FirstOrDefault(h => h.DayOfWeek == localStart.DayOfWeek);
+        var last = schedule.FirstOrDefault(h => h.DayOfWeek == localEnd.DayOfWeek);
+
+        if (first is null || !first.IsOpen)
+            return $"No se puede retirar este recurso los {DayName(localStart.DayOfWeek)}.";
+
+        if (last is null || !last.IsOpen)
+            return $"No se puede devolver este recurso los {DayName(localEnd.DayOfWeek)}.";
+
+        if (TimeOnly.FromDateTime(localStart) != first.OpenTime)
+            return $"El retiro es a las {first.OpenTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}.";
+
+        if (TimeOnly.FromDateTime(localEnd) != last.CloseTime)
+            return $"La devolución es a las {last.CloseTime.ToString(TimeFormat, CultureInfo.InvariantCulture)}.";
+
+        var days = (localEnd.Date - localStart.Date).Days + 1;
+
+        if (days < minDays)
+            return $"El préstamo mínimo de este recurso es de {FormatDays(minDays)}.";
+
+        if (days > maxDays)
+            return $"El préstamo máximo de este recurso es de {FormatDays(maxDays)}.";
+
+        return null;
+    }
+
+    public static string FormatDays(int days) => days == 1 ? "1 día" : $"{days} días";
 
     public static string FormatDuration(int minutes)
     {

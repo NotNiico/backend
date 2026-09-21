@@ -38,7 +38,7 @@ public class SpaceRepository : ISpaceRepository
         FROM SpaceImages si";
 
     private const string SelectBusinessHoursColumns = @"
-        SELECT bh.Id, bh.SpaceId, bh.DayOfWeek, bh.IsOpen, bh.OpenTime, bh.CloseTime
+        SELECT bh.Id, bh.SpaceId AS OwnerId, bh.DayOfWeek, bh.IsOpen, bh.OpenTime, bh.CloseTime
         FROM SpaceBusinessHours bh";
 
     private static void AttachImages(IEnumerable<Space> spaces, IEnumerable<SpaceImage> images)
@@ -55,7 +55,7 @@ public class SpaceRepository : ISpaceRepository
     private static void AttachBusinessHours(IEnumerable<Space> spaces, IEnumerable<BusinessHours> hours)
     {
         var bySpace = hours
-            .GroupBy(h => h.SpaceId)
+            .GroupBy(h => h.OwnerId)
             .ToDictionary(g => g.Key, g => (ICollection<BusinessHours>)g.ToList());
 
         foreach (var space in spaces)

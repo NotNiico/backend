@@ -1,5 +1,7 @@
 namespace Application.DTOs;
 
+using Domain.Enums;
+
 public class ResourceDto
 {
     public int Id { get; set; }
@@ -11,5 +13,11 @@ public class ResourceDto
     public string? ThumbnailUrl { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; }
+    public BookingMode BookingMode { get; set; }
+    public int MinDurationMinutes { get; set; }
+    public int MaxDurationMinutes { get; set; }
+    public int MinDurationDays { get; set; }
+    public int MaxDurationDays { get; set; }
     public DateTime CreatedAt { get; set; }
+    public List<BusinessHoursDto> BusinessHours { get; set; } = new();
 }

@@ -10,4 +10,5 @@ public interface IResourceRepository
     Task<bool> UpdateAsync(Resource resource);
     Task<bool> UpdateImageAsync(int id, int organizationId, string? imageUrl);
     Task<bool> DeleteAsync(int id, int organizationId);
+    Task ReplaceBusinessHoursAsync(int resourceId, IEnumerable<BusinessHours> hours);
 }
