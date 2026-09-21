@@ -180,10 +180,32 @@ public class ReservationsController : ControllerBase
             if (resource == null)
                 return BadRequest(new { message = "Recurso no encontrado." });
 
+            var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+            var localStart = AppTimeZone.ToLocal(dto.StartTime, zone);
+            var localEnd = AppTimeZone.ToLocal(dto.EndTime, zone);
+
+            var outsideHours = resource.BookingMode == BookingMode.Daily
+                ? BusinessHoursPolicy.ValidateDaily(
+                    resource.BusinessHours,
+                    resource.MinDurationDays,
+                    resource.MaxDurationDays,
+                    localStart,
+                    localEnd)
+                : BusinessHoursPolicy.Validate(
+                    resource.BusinessHours,
+                    resource.MinDurationMinutes,
+                    resource.MaxDurationMinutes,
+                    localStart,
+                    localEnd,
+                    BusinessHoursPolicy.ResourceSubject);
+
+            if (outsideHours != null)
+                return BadRequest(new { message = outsideHours });
+
             if (dto.Quantity > resource.Quantity)
                 return BadRequest(new { message = $"Cantidad solicitada excede el total de {resource.Name}." });
 
-            var alreadyReserved = await _reservationRepo.GetReservedQuantityAsync(
+            var alreadyReserved = await _reservationRepo.GetPeakReservedQuantityAsync(
                 dto.TargetId, dto.StartTime, dto.EndTime);
 
             if (alreadyReserved + dto.Quantity.Value > resource.Quantity)

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
+using Application.Scheduling;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -30,6 +31,11 @@ public class ResourcesController : ControllerBase
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
+    private static string? ValidateLimits(Resource r) =>
+        r.BookingMode == BookingMode.Daily
+            ? BusinessHoursPolicy.ValidateDayLimits(r.MinDurationDays, r.MaxDurationDays)
+            : BusinessHoursPolicy.ValidateDurationLimits(r.MinDurationMinutes, r.MaxDurationMinutes);
+
     private ResourceDto ToDto(Resource r) => new()
     {
         Id = r.Id,
@@ -42,7 +48,16 @@ public class ResourcesController : ControllerBase
             r.ImageUrl is null ? null : _storage.ThumbnailUrlFor(r.ImageUrl)),
         RequiresApproval = r.RequiresApproval,
         IsActive = r.IsActive,
-        CreatedAt = r.CreatedAt
+        BookingMode = r.BookingMode,
+        MinDurationMinutes = r.MinDurationMinutes,
+        MaxDurationMinutes = r.MaxDurationMinutes,
+        MinDurationDays = r.MinDurationDays,
+        MaxDurationDays = r.MaxDurationDays,
+        CreatedAt = r.CreatedAt,
+        BusinessHours = r.BusinessHours
+            .OrderBy(h => h.DayOfWeek)
+            .Select(BusinessHoursPolicy.ToDto)
+            .ToList()
     };
 
     [HttpGet]
@@ -78,10 +93,28 @@ public class ResourcesController : ControllerBase
             Category = dto.Category,
             Description = dto.Description,
             Quantity = dto.Quantity,
-            RequiresApproval = dto.RequiresApproval
+            RequiresApproval = dto.RequiresApproval,
+            BookingMode = dto.BookingMode ?? BookingMode.Hourly,
+            MinDurationMinutes = dto.MinDurationMinutes ?? BusinessHoursPolicy.DefaultMinDurationMinutes,
+            MaxDurationMinutes = dto.MaxDurationMinutes ?? BusinessHoursPolicy.DefaultMaxDurationMinutes,
+            MinDurationDays = dto.MinDurationDays ?? BusinessHoursPolicy.DefaultMinDurationDays,
+            MaxDurationDays = dto.MaxDurationDays ?? BusinessHoursPolicy.DefaultMaxDurationDays
         };
 
+        if (ValidateLimits(resource) is { } limitsError)
+            return BadRequest(new { message = limitsError });
+
         var id = await _resourceRepo.CreateAsync(resource);
+
+        var hours = BusinessHoursPolicy.Default(id);
+        if (dto.BusinessHours is { Count: > 0 })
+        {
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+                return BadRequest(new { message = error });
+            hours = parsed;
+        }
+        await _resourceRepo.ReplaceBusinessHoursAsync(id, hours);
+
         var created = await _resourceRepo.GetByIdAsync(id, orgId);
 
         return CreatedAtAction(nameof(GetById), new { id }, ToDto(created!));
@@ -103,8 +136,28 @@ public class ResourcesController : ControllerBase
         existing.Quantity = dto.Quantity;
         existing.RequiresApproval = dto.RequiresApproval;
         existing.IsActive = dto.IsActive;
+        existing.BookingMode = dto.BookingMode ?? existing.BookingMode;
+        existing.MinDurationMinutes = dto.MinDurationMinutes ?? existing.MinDurationMinutes;
+        existing.MaxDurationMinutes = dto.MaxDurationMinutes ?? existing.MaxDurationMinutes;
+        existing.MinDurationDays = dto.MinDurationDays ?? existing.MinDurationDays;
+        existing.MaxDurationDays = dto.MaxDurationDays ?? existing.MaxDurationDays;
+
+        if (ValidateLimits(existing) is { } limitsError)
+            return BadRequest(new { message = limitsError });
+
+        List<BusinessHours>? hours = null;
+        if (dto.BusinessHours is { Count: > 0 })
+        {
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+                return BadRequest(new { message = error });
+            hours = parsed;
+        }
 
         await _resourceRepo.UpdateAsync(existing);
+
+        if (hours != null)
+            await _resourceRepo.ReplaceBusinessHoursAsync(id, hours);
+
         return Ok(new { message = "Recurso actualizado." });
     }
 
