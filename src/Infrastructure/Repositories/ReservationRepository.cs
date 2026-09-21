@@ -166,21 +166,35 @@ public class ReservationRepository : IReservationRepository
         return count > 0;
     }
 
-    public async Task<int> GetReservedQuantityAsync(int resourceId, DateTime start, DateTime end, int? excludeReservationId = null)
+    public async Task<int> GetPeakReservedQuantityAsync(int resourceId, DateTime start, DateTime end, int? excludeReservationId = null)
     {
         using var conn = CreateConnection();
-        var sum = await conn.ExecuteScalarAsync<int?>(@"
-            SELECT SUM(Quantity)
-            FROM Reservations
-            WHERE Type = 'Resource'
-              AND TargetId = @ResourceId
-              AND Status IN ('Pending', 'Confirmed')
-              AND StartTime < @EndTime
-              AND EndTime > @StartTime
-              AND (@ExcludeId IS NULL OR Id <> @ExcludeId)",
+        var peak = await conn.ExecuteScalarAsync<int?>(@"
+            WITH Overlapping AS (
+                SELECT StartTime, EndTime, Quantity
+                FROM Reservations
+                WHERE Type = 'Resource'
+                  AND TargetId = @ResourceId
+                  AND Status IN ('Pending', 'Confirmed')
+                  AND StartTime < @EndTime
+                  AND EndTime > @StartTime
+                  AND (@ExcludeId IS NULL OR Id <> @ExcludeId)
+            ),
+            Instants AS (
+                SELECT @StartTime AS T
+                UNION
+                SELECT StartTime FROM Overlapping WHERE StartTime > @StartTime
+            )
+            SELECT MAX(Load)
+            FROM (
+                SELECT i.T, SUM(o.Quantity) AS Load
+                FROM Instants i
+                INNER JOIN Overlapping o ON o.StartTime <= i.T AND o.EndTime > i.T
+                GROUP BY i.T
+            ) AS Loads",
             new { ResourceId = resourceId, StartTime = start, EndTime = end, ExcludeId = excludeReservationId });
 
-        return sum ?? 0;
+        return peak ?? 0;
     }
 
     public async Task<IEnumerable<Reservation>> GetActiveByTargetInRangeAsync(

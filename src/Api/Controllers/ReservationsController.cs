@@ -205,7 +205,7 @@ public class ReservationsController : ControllerBase
             if (dto.Quantity > resource.Quantity)
                 return BadRequest(new { message = $"Cantidad solicitada excede el total de {resource.Name}." });
 
-            var alreadyReserved = await _reservationRepo.GetReservedQuantityAsync(
+            var alreadyReserved = await _reservationRepo.GetPeakReservedQuantityAsync(
                 dto.TargetId, dto.StartTime, dto.EndTime);
 
             if (alreadyReserved + dto.Quantity.Value > resource.Quantity)
