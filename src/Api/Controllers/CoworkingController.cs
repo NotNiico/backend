@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs;
 using Application.DTOs.Coworking;
 using Application.Interfaces;
@@ -17,9 +18,10 @@ using Domain.Enums;
 [Authorize]
 public class CoworkingController : ControllerBase
 {
+    public const string PublicCatalogPolicy = "public-catalog";
+
     private readonly ISpaceRepository _spaceRepo;
     private readonly IReservationRepository _reservationRepo;
-    private readonly ICoworkingRateRepository _rateRepo;
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
@@ -92,6 +94,8 @@ public class CoworkingController : ControllerBase
     };
 
     [HttpGet("spaces")]
+    [AllowAnonymous]
+    [EnableRateLimiting(PublicCatalogPolicy)]
     public async Task<IActionResult> GetSpaces()
     {
         var spaces = await _spaceRepo.GetAllCoworkingPublicAsync();
@@ -99,6 +103,8 @@ public class CoworkingController : ControllerBase
     }
 
     [HttpGet("spaces/{id}")]
+    [AllowAnonymous]
+    [EnableRateLimiting(PublicCatalogPolicy)]
     public async Task<IActionResult> GetSpace(int id)
     {
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(id);
@@ -108,24 +114,9 @@ public class CoworkingController : ControllerBase
         return Ok(ToSpaceDto(space));
     }
 
-    [HttpGet("spaces/{id}/rates")]
-    public async Task<IActionResult> GetRates(int id)
-    {
-        var space = await _spaceRepo.GetPublicCoworkingByIdAsync(id);
-        if (space == null)
-            return NotFound(new { message = "Espacio no encontrado." });
-
-        var rates = await _rateRepo.GetBySpaceIdAsync(id, space.OrganizationId);
-        return Ok(rates.Where(r => r.IsActive).Select(r => new
-        {
-            r.Id,
-            r.Period,
-            r.Price,
-            r.Currency
-        }));
-    }
-
     [HttpGet("spaces/{id}/availability")]
+    [AllowAnonymous]
+    [EnableRateLimiting(PublicCatalogPolicy)]
     public async Task<IActionResult> GetAvailability(int id, [FromQuery] DateTime from, [FromQuery] DateTime to)
     {
         if (from >= to)
@@ -141,20 +132,40 @@ public class CoworkingController : ControllerBase
         var reservations = await _reservationRepo.GetActiveByTargetInRangeAsync(
             ReservationType.Space, id, from, to, space.OrganizationId);
 
-        return Ok(new SpaceAvailabilityDto
+        return Ok(new
         {
             SpaceId = id,
             From = from,
             To = to,
-            BusySlots = reservations.Select(r => new BusySlotDto
-            {
-                ReservationId = r.Id,
-                StartTime = r.StartTime,
-                EndTime = r.EndTime,
-                Status = r.Status,
-                Quantity = null
-            }).ToList()
+            BusySlots = reservations.Select(r => new { r.StartTime, r.EndTime }).ToList()
         });
+    }
+
+    [HttpGet("spaces/{id}/quote")]
+    [AllowAnonymous]
+    [EnableRateLimiting(PublicCatalogPolicy)]
+    public async Task<IActionResult> GetQuote(int id, [FromQuery] DateTime start, [FromQuery] DateTime end)
+    {
+        if (start >= end)
+            return BadRequest(new { message = "El parámetro 'start' debe ser anterior a 'end'." });
+
+        var space = await _spaceRepo.GetPublicCoworkingByIdAsync(id);
+        if (space == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        var org = await _orgRepo.GetByIdAsync(space.OrganizationId);
+        var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+        var localStart = AppTimeZone.ToLocal(start, zone);
+        var localEnd = AppTimeZone.ToLocal(end, zone);
+
+        var outsideHours = BusinessHoursPolicy.Validate(
+            space.BusinessHours, space.MinDurationMinutes, space.MaxDurationMinutes, localStart, localEnd);
+
+        if (outsideHours != null)
+            return BadRequest(new { message = outsideHours });
+
+        var quote = CoworkingPricing.Quote(space.Rate!, space.BusinessHours, localStart, localEnd);
+        return Ok(QuoteDto.From(id, start, end, quote));
     }
 
     [HttpGet("reservations")]
