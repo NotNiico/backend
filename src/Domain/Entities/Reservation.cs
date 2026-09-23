@@ -14,6 +14,7 @@ public class Reservation
     public DateTime EndTime { get; set; }
     public string? Purpose { get; set; }
     public string Status { get; set; } = "Pending";
+    public DateTime? HoldUntil { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public User User { get; set; } = null!;

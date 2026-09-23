@@ -22,7 +22,7 @@ public class ReservationRepository : IReservationRepository
     private const string SelectWithUserAndTarget = @"
         SELECT
             r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
-            r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
+            r.StartTime, r.EndTime, r.Purpose, r.Status, r.HoldUntil, r.CreatedAt,
             CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
             CAST(CASE WHEN EXISTS (SELECT 1 FROM Checkins c WHERE c.ReservationId = r.Id)
                  THEN 1 ELSE 0 END AS bit) AS HasCheckin,
@@ -157,7 +157,7 @@ public class ReservationRepository : IReservationRepository
             FROM Reservations
             WHERE Type = 'Space'
               AND TargetId = @SpaceId
-              AND Status IN ('Pending', 'Confirmed')
+              AND Status IN ('Pending', 'Confirmed', 'PendingPayment')
               AND StartTime < @EndTime
               AND EndTime > @StartTime
               AND (@ExcludeId IS NULL OR Id <> @ExcludeId)",
@@ -208,7 +208,7 @@ public class ReservationRepository : IReservationRepository
             WHERE Type = @Type
               AND TargetId = @TargetId
               AND OrganizationId = @OrgId
-              AND Status IN ('Pending', 'Confirmed')
+              AND Status IN ('Pending', 'Confirmed', 'PendingPayment')
               AND StartTime < @To
               AND EndTime > @From
             ORDER BY StartTime",
@@ -220,10 +220,10 @@ public class ReservationRepository : IReservationRepository
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
             INSERT INTO Reservations
-                (OrganizationId, UserId, Type, TargetId, Quantity, StartTime, EndTime, Purpose, Status)
+                (OrganizationId, UserId, Type, TargetId, Quantity, StartTime, EndTime, Purpose, Status, HoldUntil)
             OUTPUT INSERTED.Id
             VALUES
-                (@OrganizationId, @UserId, @Type, @TargetId, @Quantity, @StartTime, @EndTime, @Purpose, @Status)",
+                (@OrganizationId, @UserId, @Type, @TargetId, @Quantity, @StartTime, @EndTime, @Purpose, @Status, @HoldUntil)",
             new
             {
                 reservation.OrganizationId,
@@ -234,7 +234,8 @@ public class ReservationRepository : IReservationRepository
                 reservation.StartTime,
                 reservation.EndTime,
                 reservation.Purpose,
-                reservation.Status
+                reservation.Status,
+                reservation.HoldUntil
             });
     }
 
@@ -263,10 +264,15 @@ public class ReservationRepository : IReservationRepository
               AND r.Status = 'Pending'
               AND r.EndTime <= @Now;
 
-            UPDATE Reservations
-            SET Status = 'Expired'
-            WHERE Status = 'Pending'
-              AND EndTime <= @Now;
+            UPDATE r
+            SET r.Status = 'Expired'
+            FROM Reservations r
+            WHERE (r.Status = 'Pending' AND r.EndTime <= @Now)
+               OR (r.Status = 'PendingPayment'
+                   AND r.HoldUntil <= @Now
+                   AND NOT EXISTS (
+                       SELECT 1 FROM Payments p
+                       WHERE p.ReservationId = r.Id AND p.Status = 'Approved'));
 
             DECLARE @expired INT = @@ROWCOUNT;
 
