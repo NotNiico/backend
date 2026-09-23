@@ -4,7 +4,11 @@ using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
+using Application.DTOs.Coworking;
 using Application.Interfaces;
+using Application.Pricing;
+using Application.Scheduling;
+using Application.Time;
 using Domain.Entities;
 
 [ApiController]
@@ -14,119 +18,101 @@ public class CoworkingRatesController : ControllerBase
 {
     private readonly ICoworkingRateRepository _rateRepo;
     private readonly ISpaceRepository _spaceRepo;
+    private readonly IOrganizationRepository _orgRepo;
 
     public CoworkingRatesController(
         ICoworkingRateRepository rateRepo,
-        ISpaceRepository spaceRepo)
+        ISpaceRepository spaceRepo,
+        IOrganizationRepository orgRepo)
     {
         _rateRepo = rateRepo;
         _spaceRepo = spaceRepo;
+        _orgRepo = orgRepo;
     }
-
-    private static readonly string[] ValidPeriods = { "Hora", "Día", "Semana", "Mes" };
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
-    private static CoworkingRateDto ToDto(CoworkingRate r) => new()
-    {
-        Id = r.Id,
-        SpaceId = r.SpaceId,
-        SpaceName = r.Space?.Name,
-        Period = r.Period,
-        Price = r.Price,
-        Currency = r.Currency,
-        IsActive = r.IsActive
-    };
+    private static bool HasCents(decimal value) => value != decimal.Truncate(value);
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        var orgId = GetOrganizationId();
-        var rates = await _rateRepo.GetAllByOrganizationAsync(orgId);
-        return Ok(rates.Select(ToDto));
+        var spaces = await _rateRepo.GetSpacesWithRatesAsync(GetOrganizationId());
+        return Ok(spaces);
     }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetById(int id)
-    {
-        var orgId = GetOrganizationId();
-        var rate = await _rateRepo.GetByIdAsync(id, orgId);
-
-        if (rate == null)
-            return NotFound(new { message = "Tarifa no encontrada." });
-
-        return Ok(ToDto(rate));
-    }
-
-    [HttpGet("space/{spaceId}")]
-    public async Task<IActionResult> GetBySpace(int spaceId)
-    {
-        var orgId = GetOrganizationId();
-        var rates = await _rateRepo.GetBySpaceIdAsync(spaceId, orgId);
-        return Ok(rates.Select(ToDto));
-    }
-
-    [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateCoworkingRateDto dto)
+    [HttpPut("space/{spaceId}")]
+    public async Task<IActionResult> Upsert(int spaceId, [FromBody] UpsertCoworkingRateDto dto)
     {
         var orgId = GetOrganizationId();
 
-        if (!ValidPeriods.Contains(dto.Period))
-            return BadRequest(new { message = $"Período inválido. Valores permitidos: {string.Join(", ", ValidPeriods)}." });
+        if (dto.HourlyPrice <= 0)
+            return BadRequest(new { message = "El precio por hora tiene que ser mayor a cero." });
 
-        var space = await _spaceRepo.GetByIdAsync(dto.SpaceId, orgId);
+        if (dto.DailyPrice is <= 0)
+            return BadRequest(new { message = "El precio por día tiene que ser mayor a cero, o no enviarse." });
+
+        if (HasCents(dto.HourlyPrice) || (dto.DailyPrice is decimal daily && HasCents(daily)))
+            return BadRequest(new { message = "Los precios van en pesos enteros, sin centavos." });
+
+        var space = await _spaceRepo.GetByIdAsync(spaceId, orgId);
         if (space == null)
-            return BadRequest(new { message = "Espacio no encontrado." });
+            return NotFound(new { message = "Espacio no encontrado." });
 
         if (!space.IsCoworking)
             return BadRequest(new { message = "El espacio no es de tipo coworking." });
 
-        var rate = new CoworkingRate
+        await _rateRepo.UpsertAsync(new CoworkingRate
         {
             OrganizationId = orgId,
-            SpaceId = dto.SpaceId,
-            Period = dto.Period,
-            Price = dto.Price,
-            Currency = dto.Currency
-        };
+            SpaceId = spaceId,
+            HourlyPrice = dto.HourlyPrice,
+            DailyPrice = dto.DailyPrice,
+        });
 
-        var id = await _rateRepo.CreateAsync(rate);
-        var created = await _rateRepo.GetByIdAsync(id, orgId);
-
-        return CreatedAtAction(nameof(GetById), new { id }, ToDto(created!));
+        var saved = (await _rateRepo.GetBySpaceIdAsync(spaceId, orgId))!;
+        return Ok(new { saved.SpaceId, saved.HourlyPrice, saved.DailyPrice, saved.Currency, saved.UpdatedAt });
     }
 
-    [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, [FromBody] UpdateCoworkingRateDto dto)
+    [HttpDelete("space/{spaceId}")]
+    public async Task<IActionResult> Delete(int spaceId)
     {
-        var orgId = GetOrganizationId();
+        var deleted = await _rateRepo.DeleteBySpaceIdAsync(spaceId, GetOrganizationId());
 
-        if (!ValidPeriods.Contains(dto.Period))
-            return BadRequest(new { message = $"Período inválido. Valores permitidos: {string.Join(", ", ValidPeriods)}." });
-
-        var existing = await _rateRepo.GetByIdAsync(id, orgId);
-
-        if (existing == null)
-            return NotFound(new { message = "Tarifa no encontrada." });
-
-        existing.Period = dto.Period;
-        existing.Price = dto.Price;
-        existing.Currency = dto.Currency;
-        existing.IsActive = dto.IsActive;
-
-        await _rateRepo.UpdateAsync(existing, orgId);
-        return Ok(new { message = "Tarifa actualizada." });
-    }
-
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(int id)
-    {
-        var orgId = GetOrganizationId();
-        var result = await _rateRepo.DeleteAsync(id, orgId);
-
-        if (!result)
-            return NotFound(new { message = "Tarifa no encontrada." });
+        if (!deleted)
+            return NotFound(new { message = "El espacio no tiene tarifa cargada." });
 
         return Ok(new { message = "Tarifa eliminada." });
+    }
+
+    [HttpGet("space/{spaceId}/quote")]
+    public async Task<IActionResult> Quote(int spaceId, [FromQuery] DateTime start, [FromQuery] DateTime end)
+    {
+        var orgId = GetOrganizationId();
+
+        if (start >= end)
+            return BadRequest(new { message = "El parámetro 'start' debe ser anterior a 'end'." });
+
+        var space = await _spaceRepo.GetByIdAsync(spaceId, orgId);
+        if (space == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        var rate = await _rateRepo.GetBySpaceIdAsync(spaceId, orgId);
+        if (rate == null)
+            return BadRequest(new { message = "El espacio no tiene tarifa cargada." });
+
+        var org = await _orgRepo.GetByIdAsync(orgId);
+        var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+        var localStart = AppTimeZone.ToLocal(start, zone);
+        var localEnd = AppTimeZone.ToLocal(end, zone);
+
+        var outsideHours = BusinessHoursPolicy.Validate(
+            space.BusinessHours, space.MinDurationMinutes, space.MaxDurationMinutes, localStart, localEnd);
+
+        if (outsideHours != null)
+            return BadRequest(new { message = outsideHours });
+
+        var quote = CoworkingPricing.Quote(rate, space.BusinessHours, localStart, localEnd);
+        return Ok(QuoteDto.From(spaceId, start, end, quote));
     }
 }

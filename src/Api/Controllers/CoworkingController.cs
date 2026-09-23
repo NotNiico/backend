@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs;
 using Application.DTOs.Coworking;
 using Application.Interfaces;
+using Application.Pricing;
 using Application.Scheduling;
 using Application.Time;
 using Domain.Entities;
@@ -31,7 +32,6 @@ public class CoworkingController : ControllerBase
     public CoworkingController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
-        ICoworkingRateRepository rateRepo,
         IApprovalRepository approvalRepo,
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
@@ -40,7 +40,6 @@ public class CoworkingController : ControllerBase
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
-        _rateRepo = rateRepo;
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
@@ -51,28 +50,39 @@ public class CoworkingController : ControllerBase
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-    private CoworkingSpaceDto ToSpaceDto(Space s) => new()
+    private CoworkingSpaceDto ToSpaceDto(Space s)
     {
-        Id = s.Id,
-        OrganizationId = s.OrganizationId,
-        OrganizationName = s.OrganizationName ?? string.Empty,
-        Name = s.Name,
-        Description = s.Description,
-        Capacity = s.Capacity,
-        Type = s.Type,
-        HasProjector = s.HasProjector,
-        HasSound = s.HasSound,
-        RequiresApproval = s.RequiresApproval,
-        Images = s.Images
-            .Select(i => new SpaceImageDto
-            {
-                Id = i.Id,
-                Url = Request.ToAbsoluteUrl(i.Url)!,
-                ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(i.Url))!,
-                SortOrder = i.SortOrder
-            })
-            .ToList()
-    };
+        var rate = s.Rate!;
+
+        return new CoworkingSpaceDto
+        {
+            Id = s.Id,
+            OrganizationId = s.OrganizationId,
+            OrganizationName = s.OrganizationName ?? string.Empty,
+            Name = s.Name,
+            Description = s.Description,
+            Capacity = s.Capacity,
+            Type = s.Type,
+            HasProjector = s.HasProjector,
+            HasSound = s.HasSound,
+            RequiresApproval = s.RequiresApproval,
+            MinDurationMinutes = s.MinDurationMinutes,
+            MaxDurationMinutes = s.MaxDurationMinutes,
+            HourlyPrice = rate.HourlyPrice,
+            DailyPrice = rate.DailyPrice,
+            Currency = rate.Currency,
+            BusinessHours = s.BusinessHours.Select(BusinessHoursPolicy.ToDto).ToList(),
+            Images = s.Images
+                .Select(i => new SpaceImageDto
+                {
+                    Id = i.Id,
+                    Url = Request.ToAbsoluteUrl(i.Url)!,
+                    ThumbnailUrl = Request.ToAbsoluteUrl(_storage.ThumbnailUrlFor(i.Url))!,
+                    SortOrder = i.SortOrder
+                })
+                .ToList()
+        };
+    }
 
     private static ReservationDto ToReservationDto(Reservation r) => new()
     {

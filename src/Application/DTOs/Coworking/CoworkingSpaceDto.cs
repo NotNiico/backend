@@ -12,5 +12,11 @@ public class CoworkingSpaceDto
     public bool HasProjector { get; set; }
     public bool HasSound { get; set; }
     public bool RequiresApproval { get; set; }
+    public int MinDurationMinutes { get; set; }
+    public int MaxDurationMinutes { get; set; }
+    public decimal HourlyPrice { get; set; }
+    public decimal? DailyPrice { get; set; }
+    public string Currency { get; set; } = "ARS";
+    public List<BusinessHoursDto> BusinessHours { get; set; } = new();
     public List<SpaceImageDto> Images { get; set; } = new();
 }

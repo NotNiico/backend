@@ -4,10 +4,10 @@ public class CoworkingRate
     public int Id { get; set; }
     public int OrganizationId { get; set; }
     public int SpaceId { get; set; }
-    public string Period { get; set; } = null!;
-    public decimal Price { get; set; }
+    public decimal HourlyPrice { get; set; }
+    public decimal? DailyPrice { get; set; }
     public string Currency { get; set; } = "ARS";
-    public bool IsActive { get; set; }
+    public DateTime UpdatedAt { get; set; }
 
     public Space Space { get; set; } = null!;
 }
