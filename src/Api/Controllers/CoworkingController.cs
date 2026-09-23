@@ -253,6 +253,9 @@ public class CoworkingController : ControllerBase
         if (reservation.Status is "Cancelled" or "Rejected")
             return BadRequest(new { message = "La reserva ya está cancelada o rechazada." });
 
+        if (reservation.EndTime <= _clock.UtcNow())
+            return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
+
         await _reservationRepo.DeleteAsync(id, reservation.OrganizationId);
         return Ok(new { message = "Reserva cancelada." });
     }
