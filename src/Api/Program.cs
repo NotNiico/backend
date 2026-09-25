@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Dapper;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
@@ -15,6 +17,7 @@ using Infrastructure.TypeHandlers;
 
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<BookingMode>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PaymentStatus>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());
@@ -41,11 +44,13 @@ builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 builder.Services.AddScoped<ISpaceImageRepository, SpaceImageRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
 
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
 
@@ -71,6 +76,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(Api.Controllers.CoworkingController.PublicCatalogPolicy, ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+});
+
 builder.Services.AddControllers()
     .AddJsonOptions(opts =>
     {
@@ -107,7 +127,7 @@ builder.Services.AddSwaggerGen(options =>
 
 
 builder.Services.AddCors(o => o.AddPolicy("AllowFrontend", p =>
-    p.WithOrigins("http://localhost:5173")
+    p.WithOrigins("http://localhost:5173", "http://localhost:5174")
      .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
@@ -120,6 +140,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseCors("AllowFrontend");
+app.UseRateLimiter();
 
 var uploadsPath = Path.Combine(webRootPath, "uploads");
 Directory.CreateDirectory(uploadsPath);

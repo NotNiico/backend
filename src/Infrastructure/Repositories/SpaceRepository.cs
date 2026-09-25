@@ -27,9 +27,11 @@ public class SpaceRepository : ISpaceRepository
         SELECT s.Id, s.OrganizationId, s.Name, s.Description, s.Capacity, s.Type,
                s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive,
                s.MinDurationMinutes, s.MaxDurationMinutes, s.CreatedAt,
-               o.Name AS OrganizationName
+               o.Name AS OrganizationName,
+               cr.Id, cr.OrganizationId, cr.SpaceId, cr.HourlyPrice, cr.DailyPrice, cr.Currency, cr.UpdatedAt
         FROM Spaces s
         INNER JOIN Organizations o ON s.OrganizationId = o.Id
+        INNER JOIN CoworkingRates cr ON cr.SpaceId = s.Id
         WHERE s.IsCoworking = 1 AND s.IsActive = 1
           AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1";
 
@@ -61,6 +63,12 @@ public class SpaceRepository : ISpaceRepository
         foreach (var space in spaces)
             if (bySpace.TryGetValue(space.Id, out var list))
                 space.BusinessHours = list;
+    }
+
+    private static Space AttachRate(Space space, CoworkingRate rate)
+    {
+        space.Rate = rate;
+        return space;
     }
 
     public async Task<Space?> GetByIdAsync(int id, int organizationId)
@@ -135,7 +143,7 @@ public class SpaceRepository : ISpaceRepository
               AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
             ORDER BY bh.SpaceId, bh.DayOfWeek;");
 
-        var spaces = (await multi.ReadAsync<Space>()).ToList();
+        var spaces = multi.Read<Space, CoworkingRate, Space>(AttachRate).ToList();
         var images = await multi.ReadAsync<SpaceImage>();
         var hours = await multi.ReadAsync<BusinessHours>();
 
@@ -162,7 +170,7 @@ public class SpaceRepository : ISpaceRepository
             ORDER BY bh.DayOfWeek;",
             new { Id = id });
 
-        var space = await multi.ReadSingleOrDefaultAsync<Space>();
+        var space = multi.Read<Space, CoworkingRate, Space>(AttachRate).FirstOrDefault();
         var images = await multi.ReadAsync<SpaceImage>();
         var hours = await multi.ReadAsync<BusinessHours>();
 

@@ -19,7 +19,7 @@ public class Space
 
     public Organization Organization { get; set; } = null!;
     public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();
-    public ICollection<CoworkingRate> Rates { get; set; } = new List<CoworkingRate>();
+    public CoworkingRate? Rate { get; set; }
     public ICollection<SpaceImage> Images { get; set; } = new List<SpaceImage>();
     public ICollection<BusinessHours> BusinessHours { get; set; } = new List<BusinessHours>();
 }

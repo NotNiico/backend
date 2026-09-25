@@ -1,6 +1,8 @@
 namespace Infrastructure.Repositories;
 
+using Application.DTOs;
 using Application.Interfaces;
+using Application.Scheduling;
 using Dapper;
 using Domain.Entities;
 using Microsoft.Data.SqlClient;
@@ -17,77 +19,73 @@ public class CoworkingRateRepository : ICoworkingRateRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    private const string SelectWithSpace = @"
-        SELECT cr.Id, cr.OrganizationId, cr.SpaceId, cr.Period, cr.Price, cr.Currency, cr.IsActive,
-               s.Id, s.OrganizationId, s.Name, s.IsCoworking
-        FROM CoworkingRates cr
-        INNER JOIN Spaces s ON cr.SpaceId = s.Id";
-
-    private static CoworkingRate Map(CoworkingRate cr, Space s)
-    {
-        cr.Space = s;
-        return cr;
-    }
-
-    public async Task<CoworkingRate?> GetByIdAsync(int id, int organizationId)
+    public async Task<IEnumerable<SpaceRateDto>> GetSpacesWithRatesAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<CoworkingRate, Space, CoworkingRate>(
-            $"{SelectWithSpace} WHERE cr.Id = @Id AND cr.OrganizationId = @OrgId",
-            Map,
-            new { Id = id, OrgId = organizationId },
-            splitOn: "Id");
+        using var multi = await conn.QueryMultipleAsync(@"
+            SELECT s.Id AS SpaceId, s.Name AS SpaceName,
+                   s.MinDurationMinutes, s.MaxDurationMinutes,
+                   o.CoworkingPublicEnabled,
+                   cr.HourlyPrice, cr.DailyPrice,
+                   COALESCE(cr.Currency, 'ARS') AS Currency,
+                   cr.UpdatedAt
+            FROM Spaces s
+            INNER JOIN Organizations o ON o.Id = s.OrganizationId
+            LEFT JOIN CoworkingRates cr ON cr.SpaceId = s.Id
+            WHERE s.OrganizationId = @OrgId AND s.IsCoworking = 1 AND s.IsActive = 1
+            ORDER BY s.Name;
 
-        return rows.FirstOrDefault();
+            SELECT bh.Id, bh.SpaceId AS OwnerId, bh.DayOfWeek, bh.IsOpen, bh.OpenTime, bh.CloseTime
+            FROM SpaceBusinessHours bh
+            INNER JOIN Spaces s ON s.Id = bh.SpaceId
+            WHERE s.OrganizationId = @OrgId AND s.IsCoworking = 1 AND s.IsActive = 1
+            ORDER BY bh.SpaceId, bh.DayOfWeek;",
+            new { OrgId = organizationId });
+
+        var spaces = (await multi.ReadAsync<SpaceRateDto>()).ToList();
+        var hours = await multi.ReadAsync<BusinessHours>();
+
+        var byOwner = hours
+            .GroupBy(h => h.OwnerId)
+            .ToDictionary(g => g.Key, g => g.Select(BusinessHoursPolicy.ToDto).ToList());
+
+        foreach (var space in spaces)
+            if (byOwner.TryGetValue(space.SpaceId, out var list))
+                space.BusinessHours = list;
+
+        return spaces;
     }
 
-    public async Task<IEnumerable<CoworkingRate>> GetAllByOrganizationAsync(int organizationId)
+    public async Task<CoworkingRate?> GetBySpaceIdAsync(int spaceId, int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<CoworkingRate, Space, CoworkingRate>(
-            $"{SelectWithSpace} WHERE cr.OrganizationId = @OrgId AND cr.IsActive = 1 ORDER BY s.Name, cr.Period",
-            Map,
-            new { OrgId = organizationId },
-            splitOn: "Id");
+        return await conn.QuerySingleOrDefaultAsync<CoworkingRate>(@"
+            SELECT Id, OrganizationId, SpaceId, HourlyPrice, DailyPrice, Currency, UpdatedAt
+            FROM CoworkingRates
+            WHERE SpaceId = @SpaceId AND OrganizationId = @OrgId",
+            new { SpaceId = spaceId, OrgId = organizationId });
     }
 
-    public async Task<IEnumerable<CoworkingRate>> GetBySpaceIdAsync(int spaceId, int organizationId)
+    public async Task UpsertAsync(CoworkingRate rate)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<CoworkingRate, Space, CoworkingRate>(
-            $"{SelectWithSpace} WHERE cr.SpaceId = @SpaceId AND cr.OrganizationId = @OrgId ORDER BY cr.Period",
-            Map,
-            new { SpaceId = spaceId, OrgId = organizationId },
-            splitOn: "Id");
-    }
-
-    public async Task<int> CreateAsync(CoworkingRate rate)
-    {
-        using var conn = CreateConnection();
-        return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO CoworkingRates (OrganizationId, SpaceId, Period, Price, Currency, IsActive)
-            OUTPUT INSERTED.Id
-            VALUES (@OrganizationId, @SpaceId, @Period, @Price, @Currency, 1)", rate);
-    }
-
-    public async Task<bool> UpdateAsync(CoworkingRate rate, int organizationId)
-    {
-        using var conn = CreateConnection();
-        var rows = await conn.ExecuteAsync(@"
+        await conn.ExecuteAsync(@"
             UPDATE CoworkingRates
-            SET Period = @Period, Price = @Price, Currency = @Currency, IsActive = @IsActive
-            WHERE Id = @Id AND OrganizationId = @OrgId",
-            new { rate.Id, rate.Period, rate.Price, rate.Currency, rate.IsActive, OrgId = organizationId });
+            SET HourlyPrice = @HourlyPrice, DailyPrice = @DailyPrice, UpdatedAt = SYSUTCDATETIME()
+            WHERE SpaceId = @SpaceId AND OrganizationId = @OrganizationId;
 
-        return rows > 0;
+            IF @@ROWCOUNT = 0
+                INSERT INTO CoworkingRates (OrganizationId, SpaceId, HourlyPrice, DailyPrice)
+                VALUES (@OrganizationId, @SpaceId, @HourlyPrice, @DailyPrice);",
+            new { rate.OrganizationId, rate.SpaceId, rate.HourlyPrice, rate.DailyPrice });
     }
 
-    public async Task<bool> DeleteAsync(int id, int organizationId)
+    public async Task<bool> DeleteBySpaceIdAsync(int spaceId, int organizationId)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(
-            "UPDATE CoworkingRates SET IsActive = 0 WHERE Id = @Id AND OrganizationId = @OrgId",
-            new { Id = id, OrgId = organizationId });
+            "DELETE FROM CoworkingRates WHERE SpaceId = @SpaceId AND OrganizationId = @OrgId",
+            new { SpaceId = spaceId, OrgId = organizationId });
 
         return rows > 0;
     }
