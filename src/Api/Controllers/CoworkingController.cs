@@ -21,29 +21,34 @@ public class CoworkingController : ControllerBase
 {
     public const string PublicCatalogPolicy = "public-catalog";
 
+    private static readonly TimeSpan PaymentHold = TimeSpan.FromMinutes(15);
+
     private readonly ISpaceRepository _spaceRepo;
     private readonly IReservationRepository _reservationRepo;
-    private readonly IApprovalRepository _approvalRepo;
-    private readonly ICheckinRepository _checkinRepo;
+    private readonly IPaymentRepository _paymentRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly ICoworkingBookingService _booking;
     private readonly IFileStorage _storage;
+    private readonly IHostEnvironment _env;
     private readonly TimeProvider _clock;
 
     public CoworkingController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
-        IApprovalRepository approvalRepo,
-        ICheckinRepository checkinRepo,
+        IPaymentRepository paymentRepo,
         IOrganizationRepository orgRepo,
+        ICoworkingBookingService booking,
         IFileStorage storage,
+        IHostEnvironment env,
         TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
-        _approvalRepo = approvalRepo;
-        _checkinRepo = checkinRepo;
+        _paymentRepo = paymentRepo;
         _orgRepo = orgRepo;
+        _booking = booking;
         _storage = storage;
+        _env = env;
         _clock = clock;
     }
 
@@ -83,25 +88,6 @@ public class CoworkingController : ControllerBase
                 .ToList()
         };
     }
-
-    private static ReservationDto ToReservationDto(Reservation r) => new()
-    {
-        Id = r.Id,
-        UserId = r.UserId,
-        UserFullName = r.User?.FullName,
-        Type = r.Type,
-        TargetId = r.TargetId,
-        TargetName = r.TargetName,
-        Quantity = r.Quantity,
-        StartTime = r.StartTime,
-        EndTime = r.EndTime,
-        Purpose = r.Purpose,
-        Status = r.Status,
-        CreatedAt = r.CreatedAt,
-        ApprovalComments = r.Approval?.Comments,
-        ApprovalDecidedAt = r.Approval?.DecidedAt,
-        ApproverName = r.Approval?.Approver?.FullName
-    };
 
     [HttpGet("spaces")]
     [AllowAnonymous]
@@ -181,24 +167,36 @@ public class CoworkingController : ControllerBase
     [HttpGet("reservations")]
     public async Task<IActionResult> GetMyReservations()
     {
-        var reservations = await _reservationRepo.GetAllByUserIdAsync(GetUserId());
-        return Ok(reservations.Select(ToReservationDto));
+        var reservations = (await _reservationRepo.GetAllByUserIdAsync(GetUserId())).ToList();
+        var payments = await _paymentRepo.GetByReservationIdsAsync(reservations.Select(r => r.Id));
+
+        return Ok(reservations.Select(r =>
+            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id))));
+    }
+
+    [HttpGet("reservations/{id}")]
+    public async Task<IActionResult> GetReservation(int id)
+    {
+        var reservation = await _reservationRepo.GetByIdForUserAsync(id, GetUserId());
+        if (reservation == null)
+            return NotFound(new { message = "Reserva no encontrada." });
+
+        var payment = await _paymentRepo.GetByReservationIdAsync(id);
+        return Ok(CoworkingReservationDto.From(reservation, payment));
     }
 
     [HttpPost("reservations")]
     public async Task<IActionResult> CreateReservation([FromBody] CreateCoworkingReservationDto dto)
     {
+        var now = _clock.UtcNow();
+
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.StartTime < _clock.UtcNow())
+        if (dto.StartTime < now)
             return BadRequest(new { message = "No se puede reservar en el pasado." });
 
-        var duration = dto.EndTime - dto.StartTime;
-        if (duration.TotalMinutes < 15)
-            return BadRequest(new { message = "La duración mínima es 15 minutos." });
-
-        if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
+        if ((dto.StartTime - now).TotalDays > 90)
             return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(dto.SpaceId);
@@ -207,13 +205,11 @@ public class CoworkingController : ControllerBase
 
         var org = await _orgRepo.GetByIdAsync(space.OrganizationId);
         var zone = AppTimeZone.Resolve(org?.TimeZoneId);
+        var localStart = AppTimeZone.ToLocal(dto.StartTime, zone);
+        var localEnd = AppTimeZone.ToLocal(dto.EndTime, zone);
 
         var outsideHours = BusinessHoursPolicy.Validate(
-            space.BusinessHours,
-            space.MinDurationMinutes,
-            space.MaxDurationMinutes,
-            AppTimeZone.ToLocal(dto.StartTime, zone),
-            AppTimeZone.ToLocal(dto.EndTime, zone));
+            space.BusinessHours, space.MinDurationMinutes, space.MaxDurationMinutes, localStart, localEnd);
 
         if (outsideHours != null)
             return BadRequest(new { message = outsideHours });
@@ -221,7 +217,9 @@ public class CoworkingController : ControllerBase
         if (await _reservationRepo.HasSpaceOverlapAsync(dto.SpaceId, dto.StartTime, dto.EndTime))
             return Conflict(new { message = "El espacio ya está reservado en ese horario." });
 
-        var reservation = new Reservation
+        var quote = CoworkingPricing.Quote(space.Rate!, space.BusinessHours, localStart, localEnd);
+
+        var id = await _reservationRepo.CreateAsync(new Reservation
         {
             OrganizationId = space.OrganizationId,
             UserId = GetUserId(),
@@ -230,49 +228,57 @@ public class CoworkingController : ControllerBase
             StartTime = dto.StartTime,
             EndTime = dto.EndTime,
             Purpose = dto.Purpose,
-            Status = space.RequiresApproval ? "Pending" : "Confirmed"
-        };
+            Status = "PendingPayment",
+            HoldUntil = now + PaymentHold
+        });
 
-        var id = await _reservationRepo.CreateAsync(reservation);
-
-        if (space.RequiresApproval)
+        await _paymentRepo.CreateAsync(new Payment
         {
-            await _approvalRepo.CreateAsync(new Approval
-            {
-                OrganizationId = space.OrganizationId,
-                ReservationId = id,
-                Status = "Pending"
-            });
-        }
-        else
-        {
-            // El QR de check-in solo se genera si la organización dueña del espacio tiene el check-in habilitado.
-            if (org?.CheckinEnabled == true)
-            {
-                await _checkinRepo.CreateAsync(new Checkin
-                {
-                    OrganizationId = space.OrganizationId,
-                    ReservationId = id,
-                    QrToken = Guid.NewGuid().ToString("N")
-                });
-            }
-        }
+            OrganizationId = space.OrganizationId,
+            ReservationId = id,
+            Amount = quote.Total,
+            Currency = quote.Currency,
+            Status = PaymentStatus.Pending
+        });
 
         var created = await _reservationRepo.GetByIdAsync(id, space.OrganizationId);
-        return CreatedAtAction(nameof(GetMyReservations), ToReservationDto(created!));
+        var payment = await _paymentRepo.GetByReservationIdAsync(id);
+
+        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment));
+    }
+
+    [HttpPost("reservations/{id}/dev-confirm")]
+    public async Task<IActionResult> DevConfirm(int id)
+    {
+        if (!_env.IsDevelopment())
+            return NotFound();
+
+        var reservation = await _reservationRepo.GetByIdForUserAsync(id, GetUserId());
+        if (reservation == null)
+            return NotFound(new { message = "Reserva no encontrada." });
+
+        try
+        {
+            var confirmed = await _booking.ConfirmPaymentAsync(id, null, "dev-confirm");
+            var payment = await _paymentRepo.GetByReservationIdAsync(id);
+            return Ok(CoworkingReservationDto.From(confirmed, payment));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpDelete("reservations/{id}")]
     public async Task<IActionResult> CancelReservation(int id)
     {
-        var reservations = await _reservationRepo.GetAllByUserIdAsync(GetUserId());
-        var reservation = reservations.FirstOrDefault(r => r.Id == id);
+        var reservation = await _reservationRepo.GetByIdForUserAsync(id, GetUserId());
 
         if (reservation == null)
             return NotFound(new { message = "Reserva no encontrada." });
 
-        if (reservation.Status is "Cancelled" or "Rejected")
-            return BadRequest(new { message = "La reserva ya está cancelada o rechazada." });
+        if (reservation.Status is "Cancelled" or "Rejected" or "Expired")
+            return BadRequest(new { message = "La reserva ya está cancelada, rechazada o vencida." });
 
         if (reservation.EndTime <= _clock.UtcNow())
             return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });

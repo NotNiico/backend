@@ -17,6 +17,7 @@ using Infrastructure.TypeHandlers;
 
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<BookingMode>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PaymentStatus>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());
@@ -43,11 +44,13 @@ builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 builder.Services.AddScoped<ISpaceImageRepository, SpaceImageRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
 
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
 
@@ -124,7 +127,7 @@ builder.Services.AddSwaggerGen(options =>
 
 
 builder.Services.AddCors(o => o.AddPolicy("AllowFrontend", p =>
-    p.WithOrigins("http://localhost:5173")
+    p.WithOrigins("http://localhost:5173", "http://localhost:5174")
      .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();

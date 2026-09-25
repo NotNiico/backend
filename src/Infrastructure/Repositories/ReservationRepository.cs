@@ -91,6 +91,18 @@ public class ReservationRepository : IReservationRepository
             splitOn: SplitOn);
     }
 
+    public async Task<Reservation?> GetByIdForUserAsync(int id, int userId)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
+            $"{SelectWithUserAndTarget} WHERE r.Id = @Id AND r.UserId = @UserId",
+            Map,
+            new { Id = id, UserId = userId },
+            splitOn: SplitOn);
+
+        return rows.FirstOrDefault();
+    }
+
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
         int organizationId, int? userId, string[]? statuses, DateTime? from, DateTime? to, ReservationType? type,
         string? search, ReservationListType? listType, DateTime utcNow, int page, int pageSize)
