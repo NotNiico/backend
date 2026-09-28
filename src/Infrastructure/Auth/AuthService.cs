@@ -141,7 +141,9 @@ public class AuthService : IAuthService
 
         await _userRepo.UpdateResetTokenAsync(user.Id, token, expiry);
 
-        var baseUrl = _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
+        var baseUrl = user.RoleId == (int)Domain.Enums.RoleType.EmpleadoExterno
+            ? _config["Frontend:CoworkingBaseUrl"] ?? "http://localhost:5174"
+            : _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
         var resetLink = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(token)}";
         await _emailService.SendPasswordResetAsync(user.Email, user.FullName, resetLink);
     }

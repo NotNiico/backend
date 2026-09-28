@@ -131,7 +131,8 @@ La configuración no sensible vive en `src/Api/appsettings.json` (y `appsettings
 | `Email:From` | Remitente | `noreply@optimeet.com` | No |
 | `Email:FromName` | Nombre del remitente | `Optimeet` | No |
 | `Email:ApiKey` | API key del proveedor de email (si aplica) | — | **Sí** |
-| `Frontend:BaseUrl` | URL base del panel web (links de activación/reset) | `http://localhost:5173` | No |
+| `Frontend:BaseUrl` | URL base del panel web (links de activación y de reset de empleados y admins) | `http://localhost:5173` | No |
+| `Frontend:CoworkingBaseUrl` | URL base de la web pública de coworking (link de reset de los usuarios externos) | `http://localhost:5174` | No |
 
 ---
 
@@ -218,7 +219,7 @@ La API queda disponible (por defecto) en:
 - **HTTP/HTTPS:** según `src/Api/Properties/launchSettings.json`
 - **Swagger UI** (solo en entorno `Development`): `/swagger`
 
-**CORS:** está habilitado para `http://localhost:5173` (Vite dev server del `admin-front`). Si el frontend corre en otro puerto, actualizar la política en [`src/Api/Program.cs`](src/Api/Program.cs).
+**CORS:** está habilitado para `http://localhost:5173` (`admin-front`) y `http://localhost:5174` (`coworking-front`). Si un frontend corre en otro puerto, actualizar la política en [`src/Api/Program.cs`](src/Api/Program.cs).
 
 ### Acceso desde un dispositivo físico (app mobile / Expo Go)
 
