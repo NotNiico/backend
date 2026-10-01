@@ -10,7 +10,6 @@ using Application.DTOs.Auth;
 using Application.DTOs.Users;
 using Application.Interfaces;
 using Application.Time;
-using BCrypt.Net;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -22,6 +21,7 @@ public class UsersController : ControllerBase
     private readonly IUserRepository _userRepo;
     private readonly IOrganizationRepository _orgRepo;
     private readonly IEmailService _emailService;
+    private readonly IAuthService _authService;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -29,12 +29,14 @@ public class UsersController : ControllerBase
         IUserRepository userRepo,
         IOrganizationRepository orgRepo,
         IEmailService emailService,
+        IAuthService authService,
         IConfiguration config,
         TimeProvider clock)
     {
         _userRepo = userRepo;
         _orgRepo = orgRepo;
         _emailService = emailService;
+        _authService = authService;
         _config = config;
         _clock = clock;
     }
@@ -95,14 +97,15 @@ public class UsersController : ControllerBase
     [HttpPut("me/password")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
     {
-        var user = await _userRepo.GetByIdAsync(GetUserId());
-        if (user == null) return NotFound();
-
-        if (!BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
-            return BadRequest(new { message = "La contraseña actual es incorrecta." });
-
-        await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.HashPassword(dto.NewPassword));
-        return Ok(new { message = "Contraseña actualizada." });
+        try
+        {
+            var result = await _authService.ChangePasswordAsync(GetUserId(), dto);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpGet]

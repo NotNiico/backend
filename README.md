@@ -36,7 +36,7 @@ src/
 | `Infrastructure` | Acceso a datos con **Dapper** (SQL manual sobre SQL Server), JWT, hashing BCrypt, envío de emails. |
 | `Api` | Controllers HTTP, middleware de manejo de errores, autenticación/autorización, Swagger. |
 
-**Flujo de autenticación:** login → JWT (120 min) + refresh token (7 días). El JWT incluye los claims `userId`, `organizationId` y `role`. Ante un `401`, el cliente renueva con `POST /auth/refresh`.
+**Flujo de autenticación:** login → JWT (120 min) + refresh token (7 días). El JWT incluye los claims `userId`, `organizationId` y `role`. Ante un `401`, el cliente renueva con `POST /auth/refresh`. Cambiar la contraseña (`PUT /users/me/password`) o restablecerla (`POST /auth/reset-password`) revoca todos los refresh tokens del usuario; el cambio devuelve un par nuevo para el dispositivo que lo hizo.
 
 **Multi-tenancy:** todos los listados y operaciones se filtran por `organizationId` del token. Nunca se envía `organizationId` en el body.
 

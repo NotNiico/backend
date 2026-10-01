@@ -1,5 +1,6 @@
 namespace Infrastructure.Auth;
 
+using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.Interfaces;
 using Application.Time;
@@ -160,6 +161,24 @@ public class AuthService : IAuthService
 
         await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
         await _userRepo.UpdateResetTokenAsync(user.Id, null, null);
+        await _refreshTokenRepo.RevokeAllByUserAsync(user.Id);
+    }
+
+    public async Task<AuthResponseDto> ChangePasswordAsync(int userId, ChangePasswordDto dto)
+    {
+        var user = await _userRepo.GetByIdAsync(userId);
+
+        if (user == null || !user.IsActive)
+            throw new Exception("Usuario no encontrado o inactivo.");
+
+        if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+            throw new Exception("La contraseña actual es incorrecta.");
+
+        await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
+        await _refreshTokenRepo.RevokeAllByUserAsync(user.Id);
+
+        var updated = await _userRepo.GetByIdAsync(user.Id);
+        return await BuildResponseAsync(updated!);
     }
 
     private async Task<AuthResponseDto> BuildResponseAsync(User user)

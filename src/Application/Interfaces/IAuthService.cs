@@ -1,5 +1,6 @@
 namespace Application.Interfaces;
 
+using Application.DTOs;
 using Application.DTOs.Auth;
 
 public interface IAuthService
@@ -12,4 +13,5 @@ public interface IAuthService
     Task<AuthResponseDto> ActivateAccountAsync(ActivateAccountDto dto);
     Task ForgotPasswordAsync(ForgotPasswordDto dto);
     Task ResetPasswordAsync(ResetPasswordDto dto);
+    Task<AuthResponseDto> ChangePasswordAsync(int userId, ChangePasswordDto dto);
 }
