@@ -1,6 +1,7 @@
 namespace Application.DTOs.Auth;
 
 using System.ComponentModel.DataAnnotations;
+using Application.Validation;
 
 public class ResetPasswordDto
 {
@@ -8,6 +9,6 @@ public class ResetPasswordDto
     public string Token { get; set; } = null!;
 
     [Required]
-    [MinLength(8)]
+    [StringLength(PasswordRules.MaxLength, MinimumLength = PasswordRules.MinLength, ErrorMessage = PasswordRules.LengthMessage)]
     public string NewPassword { get; set; } = null!;
 }

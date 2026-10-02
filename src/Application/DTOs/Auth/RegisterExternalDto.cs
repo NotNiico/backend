@@ -1,6 +1,7 @@
 namespace Application.DTOs.Auth;
 
 using System.ComponentModel.DataAnnotations;
+using Application.Validation;
 
 public class RegisterExternalDto
 {
@@ -13,6 +14,6 @@ public class RegisterExternalDto
     public string Email { get; set; } = null!;
 
     [Required]
-    [MinLength(8)]
+    [StringLength(PasswordRules.MaxLength, MinimumLength = PasswordRules.MinLength, ErrorMessage = PasswordRules.LengthMessage)]
     public string Password { get; set; } = null!;
 }

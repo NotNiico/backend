@@ -1,6 +1,7 @@
 namespace Application.DTOs;
 
 using System.ComponentModel.DataAnnotations;
+using Application.Validation;
 
 public class ChangePasswordDto
 {
@@ -8,6 +9,6 @@ public class ChangePasswordDto
     public string CurrentPassword { get; set; } = null!;
 
     [Required]
-    [MinLength(6)]
+    [StringLength(PasswordRules.MaxLength, MinimumLength = PasswordRules.MinLength, ErrorMessage = PasswordRules.LengthMessage)]
     public string NewPassword { get; set; } = null!;
 }
