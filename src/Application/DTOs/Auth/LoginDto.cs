@@ -10,4 +10,6 @@ public class LoginDto
 
     [Required]
     public string Password { get; set; } = null!;
+
+    public string? Client { get; set; }
 }

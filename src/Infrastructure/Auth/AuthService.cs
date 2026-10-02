@@ -35,14 +35,21 @@ public class AuthService : IAuthService
         _clock = clock;
     }
 
+    private const string PanelClient = "panel";
+
+    private static readonly string[] PanelRoles = ["Administrador", "SuperAdmin"];
+
+    private static readonly string TimingHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
+
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
     {
         var user = await _userRepo.GetByEmailAsync(dto.Email);
+        var passwordMatches = BCrypt.Net.BCrypt.Verify(dto.Password, user?.PasswordHash ?? TimingHash);
 
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || !passwordMatches)
             throw new Exception("Credenciales inválidas.");
 
-        if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+        if (dto.Client == PanelClient && !PanelRoles.Contains(user.Role.Name))
             throw new Exception("Credenciales inválidas.");
 
         return await BuildResponseAsync(user);
