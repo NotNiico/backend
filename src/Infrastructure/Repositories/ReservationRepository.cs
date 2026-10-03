@@ -2,6 +2,7 @@ namespace Infrastructure.Repositories;
 
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Sorting;
 using Dapper;
 using Domain.Entities;
 using Domain.Enums;
@@ -105,7 +106,7 @@ public class ReservationRepository : IReservationRepository
 
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
         int organizationId, int? userId, string[]? statuses, DateTime? from, DateTime? to, ReservationType? type,
-        string? search, ReservationListType? listType, DateTime utcNow, int page, int pageSize)
+        string? search, ReservationListType? listType, DateTime utcNow, int page, int pageSize, ReservationSort? sort = null)
     {
         const string live = "r.Status IN ('Pending', 'Confirmed') AND r.EndTime > @Now";
 
@@ -122,9 +123,11 @@ public class ReservationRepository : IReservationRepository
             where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
                 OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search)";
 
-        var orderBy = listType == ReservationListType.Upcoming
-            ? "ORDER BY r.StartTime ASC, r.Id"
-            : "ORDER BY r.StartTime DESC, r.Id";
+        var orderBy = sort is not null
+            ? ReservationSortSql.OrderBy(sort)
+            : listType == ReservationListType.Upcoming
+                ? "ORDER BY r.StartTime ASC, r.Id"
+                : "ORDER BY r.StartTime DESC, r.Id";
 
         var p = new
         {

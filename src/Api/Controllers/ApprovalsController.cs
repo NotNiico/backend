@@ -8,6 +8,7 @@ using Application.DTOs;
 using Application.Interfaces;
 using Application.Time;
 using Domain.Entities;
+using Domain.Enums;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -64,13 +65,17 @@ public class ApprovalsController : ControllerBase
     public async Task<IActionResult> GetAll(
         [FromQuery] string? status,
         [FromQuery] string? search,
+        [FromQuery] ReservationSortField? sortBy,
+        [FromQuery] SortDirection? sortDir,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
         if (page < 1) page = 1;
         if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
-        var result = await _approvalRepo.GetAllByOrganizationAsync(GetOrganizationId(), status, search, page, pageSize);
+        var orgId = GetOrganizationId();
+        var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
+        var result = await _approvalRepo.GetAllByOrganizationAsync(orgId, status, search, page, pageSize, sort);
         return Ok(new
         {
             result.Page,

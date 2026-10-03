@@ -2,6 +2,7 @@ namespace Infrastructure.Repositories;
 
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Sorting;
 using Dapper;
 using Domain.Entities;
 using Microsoft.Data.SqlClient;
@@ -68,7 +69,7 @@ public class ApprovalRepository : IApprovalRepository
         return rows.FirstOrDefault();
     }
 
-    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, string? search, int page, int pageSize)
+    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, string? search, int page, int pageSize, ReservationSort? sort = null)
     {
         var where = "WHERE a.OrganizationId = @OrgId";
         if (!string.IsNullOrEmpty(status))
@@ -97,7 +98,7 @@ public class ApprovalRepository : IApprovalRepository
             LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id {where}", p);
 
         var items = (await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
-            $"{SelectWithApprover} {where} ORDER BY a.CreatedAt DESC " +
+            $"{SelectWithApprover} {where} {(sort is null ? "ORDER BY a.CreatedAt DESC, a.Id" : ReservationSortSql.OrderBy(sort))} " +
             "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
             Map, p, splitOn: SplitOn)).ToList();
 

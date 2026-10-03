@@ -77,6 +77,8 @@ public class ReservationsController : ControllerBase
         [FromQuery] ReservationType? type,
         [FromQuery] string? search,
         [FromQuery] ReservationListType? listType,
+        [FromQuery] ReservationSortField? sortBy,
+        [FromQuery] SortDirection? sortDir,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
@@ -87,9 +89,10 @@ public class ReservationsController : ControllerBase
         int? userId = IsAdmin() ? null : GetUserId();
 
         var statuses = status?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
 
         var result = await _reservationRepo.GetFilteredAsync(
-            orgId, userId, statuses, from, to, type, search, listType, _clock.UtcNow(), page, pageSize);
+            orgId, userId, statuses, from, to, type, search, listType, _clock.UtcNow(), page, pageSize, sort);
         return Ok(new
         {
             result.Page,
