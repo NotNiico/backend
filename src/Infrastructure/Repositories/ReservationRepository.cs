@@ -272,6 +272,13 @@ public class ReservationRepository : IReservationRepository
             BEGIN TRANSACTION;
 
             UPDATE a
+            SET a.Status = 'Cancelled'
+            FROM Approvals a
+            INNER JOIN Reservations r ON a.ReservationId = r.Id
+            WHERE a.Status = 'Pending'
+              AND r.Status = 'Cancelled';
+
+            UPDATE a
             SET a.Status = 'Expired'
             FROM Approvals a
             INNER JOIN Reservations r ON a.ReservationId = r.Id
@@ -300,8 +307,21 @@ public class ReservationRepository : IReservationRepository
     public async Task<bool> DeleteAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.ExecuteAsync(
-            "UPDATE Reservations SET Status = 'Cancelled' WHERE Id = @Id AND OrganizationId = @OrgId",
+        var rows = await conn.ExecuteScalarAsync<int>(@"
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+
+            UPDATE Approvals SET Status = 'Cancelled'
+            WHERE ReservationId = @Id AND OrganizationId = @OrgId AND Status = 'Pending';
+
+            UPDATE Reservations SET Status = 'Cancelled'
+            WHERE Id = @Id AND OrganizationId = @OrgId;
+
+            DECLARE @cancelled INT = @@ROWCOUNT;
+
+            COMMIT;
+
+            SELECT @cancelled;",
             new { Id = id, OrgId = organizationId });
 
         return rows > 0;

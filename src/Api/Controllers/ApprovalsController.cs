@@ -114,6 +114,9 @@ public class ApprovalsController : ControllerBase
         if (HasEnded(approval))
             return BadRequest(new { message = "La reserva ya terminó; la solicitud venció." });
 
+        if (approval.Reservation?.Status != "Pending")
+            return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
+
         await _approvalRepo.DecideAsync(id, approverId, "Approved", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
@@ -151,6 +154,9 @@ public class ApprovalsController : ControllerBase
 
         if (HasEnded(approval))
             return BadRequest(new { message = "La reserva ya terminó; la solicitud venció." });
+
+        if (approval.Reservation?.Status != "Pending")
+            return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
 
         await _approvalRepo.DecideAsync(id, approverId, "Rejected", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Rejected", orgId);
