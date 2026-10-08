@@ -48,15 +48,40 @@ public class DashboardRepository : IDashboardRepository
 
             SELECT COUNT(*)
             FROM Approvals
-            WHERE OrganizationId = @OrgId AND Status = 'Pending';
+            WHERE OrganizationId = @OrgId AND Status = 'Pending';";
 
-            SELECT COUNT(*)
-            FROM Users
-            WHERE OrganizationId = @OrgId AND IsActive = 1;
+        using var multi = await conn.QueryMultipleAsync(
+            sql,
+            new { OrgId = organizationId, DayStart = dayStart, DayEnd = dayEnd });
 
+        var today = await multi.ReadSingleAsync<TodaySummaryDto>();
+        var pendingApprovals = await multi.ReadSingleAsync<int>();
+
+        return new DashboardDto
+        {
+            Today = today,
+            PendingApprovals = pendingApprovals,
+            Date = DateOnly.FromDateTime(localDay)
+        };
+    }
+
+    public async Task<CalendarDto> GetCalendarAsync(int organizationId, DateOnly from, DateOnly to, string? type)
+    {
+        using var conn = CreateConnection();
+
+        var timeZoneId = await conn.ExecuteScalarAsync<string?>(
+            "SELECT TimeZoneId FROM Organizations WHERE Id = @OrgId",
+            new { OrgId = organizationId });
+        var timeZone = AppTimeZone.Resolve(timeZoneId);
+
+        var rangeStart = AppTimeZone.ToUtc(from.ToDateTime(TimeOnly.MinValue), timeZone);
+        var rangeEnd = AppTimeZone.ToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), timeZone);
+
+        const string sql = @"
             SELECT
-                r.Id, r.Type, r.StartTime, r.EndTime, r.Status,
+                r.Id, r.Type, r.TargetId, r.StartTime, r.EndTime, r.Status, r.Quantity, r.Purpose,
                 CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
+                CASE WHEN r.Type = 'Resource' THEN res.BookingMode END AS BookingMode,
                 u.FullName AS UserFullName,
                 a.Id AS ApprovalId
             FROM Reservations r
@@ -66,41 +91,21 @@ public class DashboardRepository : IDashboardRepository
             LEFT JOIN Approvals a ON a.ReservationId = r.Id AND a.Status = 'Pending'
             WHERE r.OrganizationId = @OrgId
               AND r.Status IN ('Pending', 'Confirmed')
-              AND r.StartTime < @DayEnd
-              AND r.EndTime   > @DayStart
-            ORDER BY r.StartTime ASC;
+              AND r.StartTime < @RangeEnd
+              AND r.EndTime   > @RangeStart
+              AND (@Type IS NULL OR r.Type = @Type)
+            ORDER BY r.StartTime ASC, r.Id;";
 
-            SELECT Id, Name
-            FROM Spaces
-            WHERE OrganizationId = @OrgId AND IsActive = 1
-            ORDER BY Name;
-
-            SELECT MIN(StartTime)
-            FROM Reservations
-            WHERE OrganizationId = @OrgId
-              AND Status IN ('Pending', 'Confirmed')
-              AND StartTime >= @DayEnd;";
-
-        using var multi = await conn.QueryMultipleAsync(
+        var reservations = await conn.QueryAsync<CalendarReservationDto>(
             sql,
-            new { OrgId = organizationId, DayStart = dayStart, DayEnd = dayEnd });
+            new { OrgId = organizationId, RangeStart = rangeStart, RangeEnd = rangeEnd, Type = type });
 
-        var today = await multi.ReadSingleAsync<TodaySummaryDto>();
-        var pendingApprovals = await multi.ReadSingleAsync<int>();
-        var activeUsers = await multi.ReadSingleAsync<int>();
-        var todayReservations = (await multi.ReadAsync<DayReservationDto>()).ToList();
-        var spaces = (await multi.ReadAsync<SpaceRowDto>()).ToList();
-        var nextReservationStart = await multi.ReadSingleOrDefaultAsync<DateTime?>();
-
-        return new DashboardDto
+        return new CalendarDto
         {
-            Today = today,
-            PendingApprovals = pendingApprovals,
-            ActiveUsers = activeUsers,
-            TodayReservations = todayReservations,
-            Spaces = spaces,
-            NextReservationStart = nextReservationStart,
-            Date = DateOnly.FromDateTime(localDay)
+            TimeZoneId = AppTimeZone.IsValidId(timeZoneId) ? timeZoneId! : AppTimeZone.DefaultId,
+            From = from,
+            To = to,
+            Reservations = reservations.ToList()
         };
     }
 }

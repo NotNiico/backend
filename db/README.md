@@ -26,3 +26,19 @@ o abriéndolo en DBeaver / SSMS / Azure Data Studio sobre la base `BUSINESS_MANA
 3. Unir ambos en `schema.sql`.
 
 Las migraciones de [`../migrations/`](../migrations/) quedan como histórico y ya están reflejadas en este dump.
+
+## Datos de prueba del calendario
+
+Para probar el Calendario del panel con todos sus casos, en la organización 1 y la semana del
+**2 al 8 de noviembre de 2026**: reservas que se superponen, pendientes con su solicitud,
+reservas cortas y largas, préstamos de recursos por días que empiezan antes o terminan después de
+la semana, espacios abiertos el fin de semana, y canceladas o rechazadas que no tienen que
+aparecer. Todas llevan el motivo `[demo calendario]`.
+
+| Script | Qué hace |
+|---|---|
+| `demo-calendario.sql` | Carga 33 reservas y 11 solicitudes. Si ya están cargadas, se niega a cargarlas de nuevo. |
+| `demo-calendario-borrar.sql` | Borra solo esas reservas y sus solicitudes. |
+
+Dependen de los espacios, recursos y usuarios de la organización 1 de la base de desarrollo (ids
+fijos). En otra base hay que ajustar los ids.
