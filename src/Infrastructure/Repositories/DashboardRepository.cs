@@ -48,38 +48,7 @@ public class DashboardRepository : IDashboardRepository
 
             SELECT COUNT(*)
             FROM Approvals
-            WHERE OrganizationId = @OrgId AND Status = 'Pending';
-
-            SELECT COUNT(*)
-            FROM Users
-            WHERE OrganizationId = @OrgId AND IsActive = 1;
-
-            SELECT
-                r.Id, r.Type, r.StartTime, r.EndTime, r.Status,
-                CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
-                u.FullName AS UserFullName,
-                a.Id AS ApprovalId
-            FROM Reservations r
-            INNER JOIN Users u ON r.UserId = u.Id
-            LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
-            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id
-            LEFT JOIN Approvals a ON a.ReservationId = r.Id AND a.Status = 'Pending'
-            WHERE r.OrganizationId = @OrgId
-              AND r.Status IN ('Pending', 'Confirmed')
-              AND r.StartTime < @DayEnd
-              AND r.EndTime   > @DayStart
-            ORDER BY r.StartTime ASC;
-
-            SELECT Id, Name
-            FROM Spaces
-            WHERE OrganizationId = @OrgId AND IsActive = 1
-            ORDER BY Name;
-
-            SELECT MIN(StartTime)
-            FROM Reservations
-            WHERE OrganizationId = @OrgId
-              AND Status IN ('Pending', 'Confirmed')
-              AND StartTime >= @DayEnd;";
+            WHERE OrganizationId = @OrgId AND Status = 'Pending';";
 
         using var multi = await conn.QueryMultipleAsync(
             sql,
@@ -87,19 +56,11 @@ public class DashboardRepository : IDashboardRepository
 
         var today = await multi.ReadSingleAsync<TodaySummaryDto>();
         var pendingApprovals = await multi.ReadSingleAsync<int>();
-        var activeUsers = await multi.ReadSingleAsync<int>();
-        var todayReservations = (await multi.ReadAsync<DayReservationDto>()).ToList();
-        var spaces = (await multi.ReadAsync<SpaceRowDto>()).ToList();
-        var nextReservationStart = await multi.ReadSingleOrDefaultAsync<DateTime?>();
 
         return new DashboardDto
         {
             Today = today,
             PendingApprovals = pendingApprovals,
-            ActiveUsers = activeUsers,
-            TodayReservations = todayReservations,
-            Spaces = spaces,
-            NextReservationStart = nextReservationStart,
             Date = DateOnly.FromDateTime(localDay)
         };
     }
