@@ -284,12 +284,12 @@ public class ReservationRepository : IReservationRepository
             INNER JOIN Reservations r ON a.ReservationId = r.Id
             WHERE a.Status = 'Pending'
               AND r.Status = 'Pending'
-              AND r.EndTime <= @Now;
+              AND r.StartTime <= @Now;
 
             UPDATE r
             SET r.Status = 'Expired'
             FROM Reservations r
-            WHERE (r.Status = 'Pending' AND r.EndTime <= @Now)
+            WHERE (r.Status = 'Pending' AND r.StartTime <= @Now)
                OR (r.Status = 'PendingPayment'
                    AND r.HoldUntil <= @Now
                    AND NOT EXISTS (

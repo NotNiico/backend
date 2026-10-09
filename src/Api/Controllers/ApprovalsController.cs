@@ -40,8 +40,8 @@ public class ApprovalsController : ControllerBase
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-    private bool HasEnded(Approval approval) =>
-        approval.Reservation != null && approval.Reservation.EndTime <= _clock.UtcNow();
+    private bool HasStarted(Approval approval) =>
+        approval.Reservation != null && approval.Reservation.StartTime <= _clock.UtcNow();
 
     private static ApprovalDto ToDto(Approval a) => new()
     {
@@ -111,8 +111,8 @@ public class ApprovalsController : ControllerBase
         if (approval.Status != "Pending")
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
 
-        if (HasEnded(approval))
-            return BadRequest(new { message = "La reserva ya terminó; la solicitud venció." });
+        if (HasStarted(approval))
+            return BadRequest(new { message = "La reserva ya empezó; la solicitud venció." });
 
         if (approval.Reservation?.Status != "Pending")
             return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
@@ -152,8 +152,8 @@ public class ApprovalsController : ControllerBase
         if (approval.Status != "Pending")
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
 
-        if (HasEnded(approval))
-            return BadRequest(new { message = "La reserva ya terminó; la solicitud venció." });
+        if (HasStarted(approval))
+            return BadRequest(new { message = "La reserva ya empezó; la solicitud venció." });
 
         if (approval.Reservation?.Status != "Pending")
             return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });

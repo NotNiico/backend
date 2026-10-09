@@ -5,7 +5,7 @@ using Application.Time;
 
 public class ReservationExpirationService : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _clock;
