@@ -3,6 +3,7 @@ namespace Api.Controllers;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs.Auth;
 using Application.Interfaces;
 
@@ -10,6 +11,8 @@ using Application.Interfaces;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
+    public const string CredentialsPolicy = "auth-credentials";
+
     private readonly IAuthService _authService;
 
     public AuthController(IAuthService authService)
@@ -18,6 +21,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(CredentialsPolicy)]
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
         try
@@ -68,6 +72,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register/external")]
+    [EnableRateLimiting(CredentialsPolicy)]
     public async Task<IActionResult> RegisterExternal([FromBody] RegisterExternalDto dto)
     {
         try
@@ -82,6 +87,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("activate")]
+    [EnableRateLimiting(CredentialsPolicy)]
     public async Task<IActionResult> Activate([FromBody] ActivateAccountDto dto)
     {
         try
@@ -96,6 +102,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(CredentialsPolicy)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
     {
         await _authService.ForgotPasswordAsync(dto);
@@ -103,6 +110,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting(CredentialsPolicy)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
     {
         try

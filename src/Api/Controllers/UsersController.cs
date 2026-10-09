@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.DTOs.Users;
@@ -95,6 +96,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("me/password")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
     {
         try
