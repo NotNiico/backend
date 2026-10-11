@@ -71,6 +71,9 @@ public class AdminController : ControllerBase
         if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
             return BadRequest(new { message = invalid });
 
+        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, dto.Address, dto.City, dto.Latitude, dto.Longitude) is string unpublishable)
+            return BadRequest(new { message = unpublishable });
+
         await _orgRepo.UpdateAsync(id, dto);
         return Ok(new { message = "Organización actualizada." });
     }
