@@ -55,6 +55,21 @@ public class CoworkingController : ControllerBase
     private int GetUserId() =>
         int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
+    private static LocationDto? ToLocationDto(Organization o)
+    {
+        if (o.Address is null && o.Neighborhood is null && o.City is null && o.Latitude is null)
+            return null;
+
+        return new LocationDto
+        {
+            Address = o.Address,
+            Neighborhood = o.Neighborhood,
+            City = o.City,
+            Latitude = o.Latitude,
+            Longitude = o.Longitude
+        };
+    }
+
     private CoworkingSpaceDto ToSpaceDto(Space s)
     {
         var rate = s.Rate!;
@@ -76,6 +91,7 @@ public class CoworkingController : ControllerBase
             HourlyPrice = rate.HourlyPrice,
             DailyPrice = rate.DailyPrice,
             Currency = rate.Currency,
+            Location = ToLocationDto(s.Organization),
             BusinessHours = s.BusinessHours.Select(BusinessHoursPolicy.ToDto).ToList(),
             Images = s.Images
                 .Select(i => new SpaceImageDto

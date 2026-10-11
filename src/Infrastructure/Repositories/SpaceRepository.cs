@@ -28,7 +28,8 @@ public class SpaceRepository : ISpaceRepository
                s.HasProjector, s.HasSound, s.IsCoworking, s.RequiresApproval, s.IsActive,
                s.MinDurationMinutes, s.MaxDurationMinutes, s.CreatedAt,
                o.Name AS OrganizationName,
-               cr.Id, cr.OrganizationId, cr.SpaceId, cr.HourlyPrice, cr.DailyPrice, cr.Currency, cr.UpdatedAt
+               cr.Id, cr.OrganizationId, cr.SpaceId, cr.HourlyPrice, cr.DailyPrice, cr.Currency, cr.UpdatedAt,
+               o.Id, o.Address, o.Neighborhood, o.City, o.Latitude, o.Longitude
         FROM Spaces s
         INNER JOIN Organizations o ON s.OrganizationId = o.Id
         INNER JOIN CoworkingRates cr ON cr.SpaceId = s.Id
@@ -65,9 +66,10 @@ public class SpaceRepository : ISpaceRepository
                 space.BusinessHours = list;
     }
 
-    private static Space AttachRate(Space space, CoworkingRate rate)
+    private static Space AttachRateAndOrganization(Space space, CoworkingRate rate, Organization organization)
     {
         space.Rate = rate;
+        space.Organization = organization;
         return space;
     }
 
@@ -143,7 +145,7 @@ public class SpaceRepository : ISpaceRepository
               AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
             ORDER BY bh.SpaceId, bh.DayOfWeek;");
 
-        var spaces = multi.Read<Space, CoworkingRate, Space>(AttachRate).ToList();
+        var spaces = multi.Read<Space, CoworkingRate, Organization, Space>(AttachRateAndOrganization, splitOn: "Id,Id").ToList();
         var images = await multi.ReadAsync<SpaceImage>();
         var hours = await multi.ReadAsync<BusinessHours>();
 
@@ -170,7 +172,7 @@ public class SpaceRepository : ISpaceRepository
             ORDER BY bh.DayOfWeek;",
             new { Id = id });
 
-        var space = multi.Read<Space, CoworkingRate, Space>(AttachRate).FirstOrDefault();
+        var space = multi.Read<Space, CoworkingRate, Organization, Space>(AttachRateAndOrganization, splitOn: "Id,Id").FirstOrDefault();
         var images = await multi.ReadAsync<SpaceImage>();
         var hours = await multi.ReadAsync<BusinessHours>();
 
