@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs.Organizations;
+using Application.Geo;
 using Application.Interfaces;
 using Application.Time;
 using Domain.Entities;
@@ -41,6 +42,9 @@ public class AdminController : ControllerBase
         if (!string.IsNullOrWhiteSpace(dto.TimeZoneId) && !AppTimeZone.IsValidId(dto.TimeZoneId))
             return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
 
+        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
+            return BadRequest(new { message = invalid });
+
         var id = await _orgRepo.CreateAsync(dto);
         var org = await _orgRepo.GetByIdAsync(id);
         return CreatedAtAction(nameof(GetById), new { id }, ToDto(org!));
@@ -63,6 +67,9 @@ public class AdminController : ControllerBase
         dto.TimeZoneId = string.IsNullOrWhiteSpace(dto.TimeZoneId) ? org.TimeZoneId : dto.TimeZoneId;
         if (!AppTimeZone.IsValidId(dto.TimeZoneId))
             return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
+
+        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
+            return BadRequest(new { message = invalid });
 
         await _orgRepo.UpdateAsync(id, dto);
         return Ok(new { message = "Organización actualizada." });
@@ -118,6 +125,11 @@ public class AdminController : ControllerBase
         CoworkingPublicEnabled = o.CoworkingPublicEnabled,
         CheckinEnabled = o.CheckinEnabled,
         TimeZoneId = o.TimeZoneId,
+        Address = o.Address,
+        Neighborhood = o.Neighborhood,
+        City = o.City,
+        Latitude = o.Latitude,
+        Longitude = o.Longitude,
         CreatedAt = o.CreatedAt,
         UserCount = o.UserCount
     };
