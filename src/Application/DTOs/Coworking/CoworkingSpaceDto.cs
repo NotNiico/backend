@@ -17,6 +17,7 @@ public class CoworkingSpaceDto
     public decimal HourlyPrice { get; set; }
     public decimal? DailyPrice { get; set; }
     public string Currency { get; set; } = "ARS";
+    public LocationDto? Location { get; set; }
     public List<BusinessHoursDto> BusinessHours { get; set; } = new();
     public List<SpaceImageDto> Images { get; set; } = new();
 }
