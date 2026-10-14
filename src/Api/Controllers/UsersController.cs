@@ -70,7 +70,11 @@ public class UsersController : ControllerBase
 
         var dto = ToDto(user);
         if (user.OrganizationId is int orgId)
-            dto.OrganizationName = (await _orgRepo.GetByIdAsync(orgId))?.Name;
+        {
+            var organization = await _orgRepo.GetByIdAsync(orgId);
+            dto.OrganizationName = organization?.Name;
+            dto.OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false;
+        }
 
         return Ok(dto);
     }

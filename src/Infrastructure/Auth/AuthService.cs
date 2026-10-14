@@ -81,6 +81,10 @@ public class AuthService : IAuthService
         var user = await _userRepo.GetByIdAsync(userId);
         if (user == null) return null;
 
+        var organization = user.OrganizationId is int orgId
+            ? await _orgRepo.GetByIdAsync(orgId)
+            : null;
+
         return new UserDto
         {
             Id = user.Id,
@@ -88,9 +92,8 @@ public class AuthService : IAuthService
             Email = user.Email,
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
-            OrganizationName = user.OrganizationId is int orgId
-                ? (await _orgRepo.GetByIdAsync(orgId))?.Name
-                : null,
+            OrganizationName = organization?.Name,
+            OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
             InvitationPending = !user.IsActive && user.InvitationToken != null,
