@@ -1,7 +1,6 @@
 namespace Api.Controllers;
 
 using System.Security.Claims;
-using System.Security.Cryptography;
 using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +9,7 @@ using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.DTOs.Users;
 using Application.Interfaces;
+using Application.Security;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -20,6 +20,7 @@ using Domain.Enums;
 public class UsersController : ControllerBase
 {
     private readonly IUserRepository _userRepo;
+    private readonly IUserTokenRepository _userTokenRepo;
     private readonly IOrganizationRepository _orgRepo;
     private readonly IEmailService _emailService;
     private readonly IAuthService _authService;
@@ -28,6 +29,7 @@ public class UsersController : ControllerBase
 
     public UsersController(
         IUserRepository userRepo,
+        IUserTokenRepository userTokenRepo,
         IOrganizationRepository orgRepo,
         IEmailService emailService,
         IAuthService authService,
@@ -35,6 +37,7 @@ public class UsersController : ControllerBase
         TimeProvider clock)
     {
         _userRepo = userRepo;
+        _userTokenRepo = userTokenRepo;
         _orgRepo = orgRepo;
         _emailService = emailService;
         _authService = authService;
@@ -58,7 +61,7 @@ public class UsersController : ControllerBase
         OrganizationId = u.OrganizationId,
         IsActive = u.IsActive,
         MustChangePassword = u.MustChangePassword,
-        InvitationPending = !u.IsActive && u.InvitationToken != null,
+        InvitationPending = !u.IsActive && u.HasPendingInvitation,
         CreatedAt = u.CreatedAt
     };
 
@@ -225,9 +228,6 @@ public class UsersController : ControllerBase
         if (org == null)
             return NotFound(new { message = "Organización no encontrada." });
 
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
-        var expiry = _clock.UtcNow().AddHours(72);
-
         var user = new User
         {
             OrganizationId = orgId,
@@ -236,12 +236,12 @@ public class UsersController : ControllerBase
             FullName = dto.FullName,
             PasswordHash = string.Empty,
             IsActive = false,
-            MustChangePassword = true,
-            InvitationToken = token,
-            InvitationTokenExpiry = expiry
+            MustChangePassword = true
         };
 
-        await _userRepo.CreateAsync(user);
+        var userId = await _userRepo.CreateAsync(user);
+        var (token, hash) = OneTimeToken.New();
+        await _userTokenRepo.IssueAsync(userId, UserTokenPurpose.Invitation, hash, _clock.UtcNow().AddHours(72));
 
         var baseUrl = _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
         var activationLink = $"{baseUrl}/activate?token={Uri.EscapeDataString(token)}";
@@ -266,10 +266,8 @@ public class UsersController : ControllerBase
         if (org == null)
             return NotFound(new { message = "Organización no encontrada." });
 
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
-        var expiry = _clock.UtcNow().AddHours(72);
-
-        await _userRepo.UpdateInvitationTokenAsync(user.Id, token, expiry);
+        var (token, hash) = OneTimeToken.New();
+        await _userTokenRepo.IssueAsync(user.Id, UserTokenPurpose.Invitation, hash, _clock.UtcNow().AddHours(72));
 
         var baseUrl = _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
         var activationLink = $"{baseUrl}/activate?token={Uri.EscapeDataString(token)}";

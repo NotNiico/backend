@@ -3,8 +3,10 @@ namespace Infrastructure.Auth;
 using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.Interfaces;
+using Application.Security;
 using Application.Time;
 using Domain.Entities;
+using Domain.Enums;
 using Microsoft.Extensions.Configuration;
 
 public class AuthService : IAuthService
@@ -13,6 +15,7 @@ public class AuthService : IAuthService
     private readonly IOrganizationRepository _orgRepo;
     private readonly IJwtService _jwtService;
     private readonly IRefreshTokenRepository _refreshTokenRepo;
+    private readonly IUserTokenRepository _userTokenRepo;
     private readonly IEmailService _emailService;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
@@ -22,6 +25,7 @@ public class AuthService : IAuthService
         IOrganizationRepository orgRepo,
         IJwtService jwtService,
         IRefreshTokenRepository refreshTokenRepo,
+        IUserTokenRepository userTokenRepo,
         IEmailService emailService,
         IConfiguration config,
         TimeProvider clock)
@@ -30,6 +34,7 @@ public class AuthService : IAuthService
         _orgRepo = orgRepo;
         _jwtService = jwtService;
         _refreshTokenRepo = refreshTokenRepo;
+        _userTokenRepo = userTokenRepo;
         _emailService = emailService;
         _config = config;
         _clock = clock;
@@ -96,7 +101,7 @@ public class AuthService : IAuthService
             OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
-            InvitationPending = !user.IsActive && user.InvitationToken != null,
+            InvitationPending = !user.IsActive && user.HasPendingInvitation,
             CreatedAt = user.CreatedAt
         };
     }
@@ -125,17 +130,18 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponseDto> ActivateAccountAsync(ActivateAccountDto dto)
     {
-        var user = await _userRepo.GetByInvitationTokenAsync(dto.Token);
+        var token = await _userTokenRepo.GetUnusedAsync(OneTimeToken.Hash(dto.Token), UserTokenPurpose.Invitation);
 
-        if (user == null)
+        if (token == null)
             throw new Exception("Token de activación inválido.");
 
-        if (user.InvitationTokenExpiry < _clock.UtcNow())
+        if (token.ExpiresAt < _clock.UtcNow())
             throw new Exception("El token de activación expiró. Solicitá un reenvío al administrador.");
 
-        await _userRepo.ActivateAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
+        await _userRepo.ActivateAsync(token.UserId, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
+        await _userTokenRepo.MarkUsedAsync(token.Id, _clock.UtcNow());
 
-        var activated = await _userRepo.GetByIdAsync(user.Id);
+        var activated = await _userRepo.GetByIdAsync(token.UserId);
         return await BuildResponseAsync(activated!);
     }
 
@@ -147,10 +153,8 @@ public class AuthService : IAuthService
         if (user == null || !user.IsActive)
             return;
 
-        var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
-        var expiry = _clock.UtcNow().AddHours(1);
-
-        await _userRepo.UpdateResetTokenAsync(user.Id, token, expiry);
+        var (token, hash) = OneTimeToken.New();
+        await _userTokenRepo.IssueAsync(user.Id, UserTokenPurpose.PasswordReset, hash, _clock.UtcNow().AddHours(1));
 
         var baseUrl = user.RoleId == (int)Domain.Enums.RoleType.EmpleadoExterno
             ? _config["Frontend:CoworkingBaseUrl"] ?? "http://localhost:5174"
@@ -161,17 +165,17 @@ public class AuthService : IAuthService
 
     public async Task ResetPasswordAsync(ResetPasswordDto dto)
     {
-        var user = await _userRepo.GetByResetTokenAsync(dto.Token);
+        var token = await _userTokenRepo.GetUnusedAsync(OneTimeToken.Hash(dto.Token), UserTokenPurpose.PasswordReset);
 
-        if (user == null)
+        if (token == null)
             throw new Exception("Token de restablecimiento inválido.");
 
-        if (user.ResetTokenExpiry < _clock.UtcNow())
+        if (token.ExpiresAt < _clock.UtcNow())
             throw new Exception("El token de restablecimiento expiró.");
 
-        await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
-        await _userRepo.UpdateResetTokenAsync(user.Id, null, null);
-        await _refreshTokenRepo.RevokeAllByUserAsync(user.Id);
+        await _userRepo.UpdatePasswordAsync(token.UserId, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
+        await _userTokenRepo.MarkUsedAsync(token.Id, _clock.UtcNow());
+        await _refreshTokenRepo.RevokeAllByUserAsync(token.UserId);
     }
 
     public async Task<AuthResponseDto> ChangePasswordAsync(int userId, ChangePasswordDto dto)

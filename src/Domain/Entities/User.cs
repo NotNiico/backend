@@ -10,10 +10,7 @@ public class User
     public DateTime CreatedAt { get; set; }
     public bool IsActive { get; set; }
     public bool MustChangePassword { get; set; }
-    public string? InvitationToken { get; set; }
-    public DateTime? InvitationTokenExpiry { get; set; }
-    public string? ResetToken { get; set; }
-    public DateTime? ResetTokenExpiry { get; set; }
+    public bool HasPendingInvitation { get; set; }
 
     public Organization? Organization { get; set; }
     public Role Role { get; set; } = null!;
