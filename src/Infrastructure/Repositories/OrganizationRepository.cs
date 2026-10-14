@@ -48,10 +48,12 @@ public class OrganizationRepository : IOrganizationRepository
             INSERT INTO Organizations (Name, Type, IsActive, CoworkingPublicEnabled, CheckinEnabled, TimeZoneId,
                                        Address, Neighborhood, City, Latitude, Longitude)
             OUTPUT INSERTED.Id
-            VALUES (@Name, @Type, 1, 0, 0, @TimeZoneId, @Address, @Neighborhood, @City, @Latitude, @Longitude)",
+            VALUES (@Name, @Type, 1, @CoworkingPublicEnabled, @CheckinEnabled, @TimeZoneId,
+                    @Address, @Neighborhood, @City, @Latitude, @Longitude)",
             new
             {
-                dto.Name, dto.Type, TimeZoneId = dto.TimeZoneId ?? AppTimeZone.DefaultId,
+                dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled,
+                TimeZoneId = dto.TimeZoneId ?? AppTimeZone.DefaultId,
                 dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude
             });
     }

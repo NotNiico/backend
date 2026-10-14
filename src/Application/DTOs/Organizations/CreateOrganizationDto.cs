@@ -12,6 +12,10 @@ public class CreateOrganizationDto
     [MaxLength(50)]
     public string Type { get; set; } = null!;
 
+    public bool CoworkingPublicEnabled { get; set; }
+
+    public bool CheckinEnabled { get; set; }
+
     [MaxLength(64)]
     public string? TimeZoneId { get; set; }
 
