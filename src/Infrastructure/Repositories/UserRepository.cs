@@ -18,11 +18,13 @@ public class UserRepository : IUserRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
+    private const string PendingInvitation =
+        "EXISTS (SELECT 1 FROM UserTokens t WHERE t.UserId = u.Id AND t.Purpose = 'Invitation' AND t.UsedAt IS NULL)";
+
     private const string SelectUserWithRole = @"
         SELECT u.Id, u.OrganizationId, u.RoleId, u.Email, u.PasswordHash,
                u.FullName, u.CreatedAt, u.IsActive, u.MustChangePassword,
-               u.InvitationToken, u.InvitationTokenExpiry,
-               u.ResetToken, u.ResetTokenExpiry,
+               CAST(CASE WHEN " + PendingInvitation + @" THEN 1 ELSE 0 END AS BIT) AS HasPendingInvitation,
                r.Id, r.Name, r.Description
         FROM Users u
         INNER JOIN Roles r ON u.RoleId = r.Id";
@@ -51,30 +53,6 @@ public class UserRepository : IUserRepository
         return users.FirstOrDefault();
     }
 
-    public async Task<User?> GetByInvitationTokenAsync(string token)
-    {
-        using var conn = CreateConnection();
-        var users = await conn.QueryAsync<User, Role, User>(
-            $"{SelectUserWithRole} WHERE u.InvitationToken = @Token",
-            (u, r) => { u.Role = r; return u; },
-            new { Token = token },
-            splitOn: "Id");
-
-        return users.FirstOrDefault();
-    }
-
-    public async Task<User?> GetByResetTokenAsync(string token)
-    {
-        using var conn = CreateConnection();
-        var users = await conn.QueryAsync<User, Role, User>(
-            $"{SelectUserWithRole} WHERE u.ResetToken = @Token",
-            (u, r) => { u.Role = r; return u; },
-            new { Token = token },
-            splitOn: "Id");
-
-        return users.FirstOrDefault();
-    }
-
     public async Task<PagedResult<User>> GetAllByOrganizationAsync(
         int organizationId, string? search, string? role, string? status, int page, int pageSize)
     {
@@ -87,8 +65,8 @@ public class UserRepository : IUserRepository
         where += status switch
         {
             "active" => " AND u.IsActive = 1",
-            "inactive" => " AND u.IsActive = 0 AND u.InvitationToken IS NULL",
-            "invited" => " AND u.IsActive = 0 AND u.InvitationToken IS NOT NULL",
+            "inactive" => $" AND u.IsActive = 0 AND NOT {PendingInvitation}",
+            "invited" => $" AND u.IsActive = 0 AND {PendingInvitation}",
             _ => string.Empty,
         };
 
@@ -119,11 +97,9 @@ public class UserRepository : IUserRepository
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Users (OrganizationId, RoleId, Email, PasswordHash, FullName, IsActive,
-                               MustChangePassword, InvitationToken, InvitationTokenExpiry)
+            INSERT INTO Users (OrganizationId, RoleId, Email, PasswordHash, FullName, IsActive, MustChangePassword)
             OUTPUT INSERTED.Id
-            VALUES (@OrganizationId, @RoleId, @Email, @PasswordHash, @FullName, @IsActive,
-                    @MustChangePassword, @InvitationToken, @InvitationTokenExpiry)",
+            VALUES (@OrganizationId, @RoleId, @Email, @PasswordHash, @FullName, @IsActive, @MustChangePassword)",
             user);
     }
 
@@ -148,31 +124,12 @@ public class UserRepository : IUserRepository
         return rows > 0;
     }
 
-    public async Task<bool> UpdateInvitationTokenAsync(int id, string? token, DateTime? expiry)
-    {
-        using var conn = CreateConnection();
-        var rows = await conn.ExecuteAsync(
-            "UPDATE Users SET InvitationToken = @Token, InvitationTokenExpiry = @Expiry WHERE Id = @Id",
-            new { Id = id, Token = token, Expiry = expiry });
-        return rows > 0;
-    }
-
-    public async Task<bool> UpdateResetTokenAsync(int id, string? token, DateTime? expiry)
-    {
-        using var conn = CreateConnection();
-        var rows = await conn.ExecuteAsync(
-            "UPDATE Users SET ResetToken = @Token, ResetTokenExpiry = @Expiry WHERE Id = @Id",
-            new { Id = id, Token = token, Expiry = expiry });
-        return rows > 0;
-    }
-
     public async Task<bool> ActivateAsync(int id, string passwordHash)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(@"
             UPDATE Users
-            SET IsActive = 1, PasswordHash = @Hash, MustChangePassword = 0,
-                InvitationToken = NULL, InvitationTokenExpiry = NULL
+            SET IsActive = 1, PasswordHash = @Hash, MustChangePassword = 0
             WHERE Id = @Id",
             new { Id = id, Hash = passwordHash });
         return rows > 0;
