@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Exceptions;
+using Application.Geo;
 using Application.Interfaces;
 using Application.Scheduling;
 using Domain.Entities;
@@ -22,20 +23,32 @@ public class SpacesController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ISpaceImageRepository _imageRepo;
     private readonly IFileStorage _storage;
+    private readonly IOrganizationRepository _orgRepo;
 
     public SpacesController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
         ISpaceImageRepository imageRepo,
-        IFileStorage storage)
+        IFileStorage storage,
+        IOrganizationRepository orgRepo)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
         _imageRepo = imageRepo;
         _storage = storage;
+        _orgRepo = orgRepo;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
+
+    private async Task<string?> ValidateCoworkingAsync(int orgId, bool wasCoworking, bool isCoworking)
+    {
+        if (!isCoworking || wasCoworking)
+            return null;
+
+        var organization = await _orgRepo.GetByIdAsync(orgId);
+        return CoworkingPublishing.ValidateSpace(organization?.CoworkingPublicEnabled ?? false, wasCoworking, isCoworking);
+    }
 
     private SpaceDto ToDto(Space s) => new()
     {
@@ -100,6 +113,9 @@ public class SpacesController : ControllerBase
         if (BusinessHoursPolicy.ValidateDurationLimits(minDuration, maxDuration) is { } limitsError)
             return BadRequest(new { message = limitsError });
 
+        if (await ValidateCoworkingAsync(orgId, false, dto.IsCoworking) is string coworkingError)
+            return BadRequest(new { message = coworkingError });
+
         var space = new Space
         {
             OrganizationId = orgId,
@@ -140,6 +156,9 @@ public class SpacesController : ControllerBase
 
         if (existing == null)
             return NotFound(new { message = "Espacio no encontrado." });
+
+        if (await ValidateCoworkingAsync(orgId, existing.IsCoworking, dto.IsCoworking) is string coworkingError)
+            return BadRequest(new { message = coworkingError });
 
         existing.Name = dto.Name;
         existing.Description = dto.Description;

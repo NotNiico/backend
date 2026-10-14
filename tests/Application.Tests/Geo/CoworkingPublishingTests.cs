@@ -34,4 +34,28 @@ public class CoworkingPublishingTests
     {
         Assert.Equal(CoworkingPublishing.MissingLocation, CoworkingPublishing.Validate(true, "Av. Santa Fe 3200", "Buenos Aires", null, null));
     }
+
+    [Fact]
+    public void EnabledOrganizationCanMarkSpaces()
+    {
+        Assert.Null(CoworkingPublishing.ValidateSpace(true, false, true));
+    }
+
+    [Fact]
+    public void DisabledOrganizationCannotMarkNewSpaces()
+    {
+        Assert.Equal(CoworkingPublishing.OrganizationDisabled, CoworkingPublishing.ValidateSpace(false, false, true));
+    }
+
+    [Fact]
+    public void DisabledOrganizationKeepsSpacesAlreadyMarked()
+    {
+        Assert.Null(CoworkingPublishing.ValidateSpace(false, true, true));
+    }
+
+    [Fact]
+    public void DisabledOrganizationCanUnmarkSpaces()
+    {
+        Assert.Null(CoworkingPublishing.ValidateSpace(false, true, false));
+    }
 }
