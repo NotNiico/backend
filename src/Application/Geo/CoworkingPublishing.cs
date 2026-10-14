@@ -15,4 +15,15 @@ public static class CoworkingPublishing
 
         return null;
     }
+
+    public const string OrganizationDisabled =
+        "La organización no tiene habilitado el coworking, así que el espacio no se puede marcar como coworking.";
+
+    public static string? ValidateSpace(bool organizationEnabled, bool wasCoworking, bool isCoworking)
+    {
+        if (organizationEnabled || !isCoworking || wasCoworking)
+            return null;
+
+        return OrganizationDisabled;
+    }
 }
