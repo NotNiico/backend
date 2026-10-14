@@ -14,4 +14,7 @@ public interface IAuthService
     Task ForgotPasswordAsync(ForgotPasswordDto dto);
     Task ResetPasswordAsync(ResetPasswordDto dto);
     Task<AuthResponseDto> ChangePasswordAsync(int userId, ChangePasswordDto dto);
+    Task RequestEmailChangeAsync(int userId, string newEmail, string? currentPassword);
+    Task<string> ConfirmEmailChangeAsync(ConfirmEmailDto dto);
+    Task CancelEmailChangeAsync(int userId);
 }

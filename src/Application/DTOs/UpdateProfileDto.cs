@@ -1,6 +1,7 @@
 namespace Application.DTOs;
 
 using System.ComponentModel.DataAnnotations;
+using Application.Validation;
 
 public class UpdateProfileDto
 {
@@ -13,4 +14,7 @@ public class UpdateProfileDto
     [EmailAddress]
     [MaxLength(150)]
     public string Email { get; set; } = null!;
+
+    [MaxLength(PasswordRules.MaxLength)]
+    public string? CurrentPassword { get; set; }
 }

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.DTOs.Users;
+using Application.Exceptions;
 using Application.Interfaces;
 using Application.Security;
 using Application.Time;
@@ -72,6 +73,7 @@ public class UsersController : ControllerBase
         if (user == null) return NotFound();
 
         var dto = ToDto(user);
+        dto.PendingEmail = user.PendingEmail;
         if (user.OrganizationId is int orgId)
         {
             var organization = await _orgRepo.GetByIdAsync(orgId);
@@ -83,23 +85,49 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("me")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
     public async Task<IActionResult> UpdateMe([FromBody] UpdateProfileDto dto)
     {
         var userId = GetUserId();
         var user = await _userRepo.GetByIdAsync(userId);
         if (user == null) return NotFound();
 
-        if (!string.Equals(user.Email, dto.Email, StringComparison.OrdinalIgnoreCase))
+        var newEmail = dto.Email.Trim();
+        var emailChanged = !string.Equals(user.Email, newEmail, StringComparison.OrdinalIgnoreCase);
+
+        if (emailChanged)
         {
-            var existing = await _userRepo.GetByEmailAsync(dto.Email);
-            if (existing != null && existing.Id != userId)
-                return Conflict(new { message = "El email ya está en uso." });
+            try
+            {
+                await _authService.RequestEmailChangeAsync(userId, newEmail, dto.CurrentPassword);
+            }
+            catch (EmailInUseException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         user.FullName = dto.FullName;
-        user.Email = dto.Email;
         await _userRepo.UpdateAsync(user);
-        return Ok(new { message = "Perfil actualizado." });
+
+        return Ok(new
+        {
+            message = emailChanged
+                ? $"Te enviamos un enlace a {newEmail} para confirmar el cambio. Hasta que lo confirmes, seguís ingresando con {user.Email}."
+                : "Perfil actualizado.",
+            pendingEmail = emailChanged ? newEmail : user.PendingEmail
+        });
+    }
+
+    [HttpDelete("me/pending-email")]
+    public async Task<IActionResult> CancelPendingEmail()
+    {
+        await _authService.CancelEmailChangeAsync(GetUserId());
+        return Ok(new { message = "Se canceló el cambio de email." });
     }
 
     [HttpPut("me/password")]

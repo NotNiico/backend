@@ -79,4 +79,19 @@ public class EmailService : IEmailService
             $"<p>Verificá tu dirección de email haciendo click en el siguiente link:</p>" +
             $"<p><a href=\"{verificationLink}\">Verificar email</a></p>" +
             $"<p>Este link expira en 24 horas.</p>");
+
+    public Task SendEmailChangeConfirmationAsync(string to, string fullName, string confirmationLink) =>
+        SendAsync(to, "Confirmá tu nuevo email",
+            $"<p>Hola {WebUtility.HtmlEncode(fullName)},</p>" +
+            $"<p>Pediste usar esta dirección para tu cuenta de Optimeet. Para confirmarla, abrí este enlace:</p>" +
+            $"<p><a href=\"{confirmationLink}\">Confirmar email</a></p>" +
+            $"<p>El enlace vence en 24 horas. Hasta que lo confirmes, seguís ingresando con tu email anterior.</p>" +
+            $"<p>Si no lo pediste, podés ignorar este email.</p>");
+
+    public Task SendEmailChangeRequestedAsync(string to, string fullName, string newEmail) =>
+        SendAsync(to, "Se pidió cambiar el email de tu cuenta",
+            $"<p>Hola {WebUtility.HtmlEncode(fullName)},</p>" +
+            $"<p>Se pidió cambiar el email de tu cuenta de Optimeet a <strong>{WebUtility.HtmlEncode(newEmail)}</strong>. " +
+            $"El cambio se aplica recién cuando se confirma desde esa casilla.</p>" +
+            $"<p>Si no fuiste vos, cambiá tu contraseña desde tu perfil.</p>");
 }

@@ -11,6 +11,7 @@ public class User
     public bool IsActive { get; set; }
     public bool MustChangePassword { get; set; }
     public bool HasPendingInvitation { get; set; }
+    public string? PendingEmail { get; set; }
 
     public Organization? Organization { get; set; }
     public Role Role { get; set; } = null!;
