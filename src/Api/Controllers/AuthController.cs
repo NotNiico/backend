@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs.Auth;
+using Application.Exceptions;
 using Application.Interfaces;
 
 [ApiController]
@@ -117,6 +118,25 @@ public class AuthController : ControllerBase
         {
             await _authService.ResetPasswordAsync(dto);
             return Ok(new { message = "Contraseña restablecida correctamente." });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPost("confirm-email")]
+    [EnableRateLimiting(CredentialsPolicy)]
+    public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto dto)
+    {
+        try
+        {
+            var email = await _authService.ConfirmEmailChangeAsync(dto);
+            return Ok(new { message = $"Listo, tu email ahora es {email}.", email });
+        }
+        catch (EmailInUseException ex)
+        {
+            return Conflict(new { message = ex.Message });
         }
         catch (Exception ex)
         {

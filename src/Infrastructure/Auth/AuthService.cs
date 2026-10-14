@@ -2,6 +2,7 @@ namespace Infrastructure.Auth;
 
 using Application.DTOs;
 using Application.DTOs.Auth;
+using Application.Exceptions;
 using Application.Interfaces;
 using Application.Security;
 using Application.Time;
@@ -95,6 +96,7 @@ public class AuthService : IAuthService
             Id = user.Id,
             FullName = user.FullName,
             Email = user.Email,
+            PendingEmail = user.PendingEmail,
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
             OrganizationName = organization?.Name,
@@ -156,12 +158,69 @@ public class AuthService : IAuthService
         var (token, hash) = OneTimeToken.New();
         await _userTokenRepo.IssueAsync(user.Id, UserTokenPurpose.PasswordReset, hash, _clock.UtcNow().AddHours(1));
 
-        var baseUrl = user.RoleId == (int)Domain.Enums.RoleType.EmpleadoExterno
-            ? _config["Frontend:CoworkingBaseUrl"] ?? "http://localhost:5174"
-            : _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
-        var resetLink = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(token)}";
+        var resetLink = $"{FrontendBaseUrl(user)}/reset-password?token={Uri.EscapeDataString(token)}";
         await _emailService.SendPasswordResetAsync(user.Email, user.FullName, resetLink);
     }
+
+    public async Task RequestEmailChangeAsync(int userId, string newEmail, string? currentPassword)
+    {
+        var user = await _userRepo.GetByIdAsync(userId);
+
+        if (user == null || !user.IsActive)
+            throw new Exception("Usuario no encontrado o inactivo.");
+
+        if (string.IsNullOrEmpty(currentPassword))
+            throw new Exception("Para cambiar el email, ingresá tu contraseña actual.");
+
+        if (!BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
+            throw new Exception("La contraseña actual es incorrecta.");
+
+        var existing = await _userRepo.GetByEmailAsync(newEmail);
+        if (existing != null && existing.Id != userId)
+            throw new EmailInUseException();
+
+        var (token, hash) = OneTimeToken.New();
+        await _userTokenRepo.IssueAsync(user.Id, UserTokenPurpose.EmailChange, hash, _clock.UtcNow().AddHours(24), newEmail);
+
+        var confirmationLink = $"{FrontendBaseUrl(user)}/confirm-email?token={Uri.EscapeDataString(token)}";
+        await _emailService.SendEmailChangeConfirmationAsync(newEmail, user.FullName, confirmationLink);
+        await _emailService.SendEmailChangeRequestedAsync(user.Email, user.FullName, newEmail);
+    }
+
+    public async Task<string> ConfirmEmailChangeAsync(ConfirmEmailDto dto)
+    {
+        var token = await _userTokenRepo.GetUnusedAsync(OneTimeToken.Hash(dto.Token), UserTokenPurpose.EmailChange);
+
+        if (token?.NewEmail == null)
+            throw new Exception("El enlace de confirmación no es válido o ya se usó.");
+
+        if (token.ExpiresAt < _clock.UtcNow())
+            throw new Exception("El enlace de confirmación venció. Pedí el cambio de nuevo desde tu perfil.");
+
+        var user = await _userRepo.GetByIdAsync(token.UserId);
+        if (user == null || !user.IsActive)
+            throw new Exception("El enlace de confirmación no es válido o ya se usó.");
+
+        var existing = await _userRepo.GetByEmailAsync(token.NewEmail);
+        if (existing != null && existing.Id != user.Id)
+        {
+            await _userTokenRepo.MarkUsedAsync(token.Id, _clock.UtcNow());
+            throw new EmailInUseException();
+        }
+
+        user.Email = token.NewEmail;
+        await _userRepo.UpdateAsync(user);
+        await _userTokenRepo.MarkUsedAsync(token.Id, _clock.UtcNow());
+        return token.NewEmail;
+    }
+
+    public Task CancelEmailChangeAsync(int userId) =>
+        _userTokenRepo.DeleteByUserAsync(userId, UserTokenPurpose.EmailChange);
+
+    private string FrontendBaseUrl(User user) =>
+        user.RoleId == (int)RoleType.EmpleadoExterno
+            ? _config["Frontend:CoworkingBaseUrl"] ?? "http://localhost:5174"
+            : _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
 
     public async Task ResetPasswordAsync(ResetPasswordDto dto)
     {

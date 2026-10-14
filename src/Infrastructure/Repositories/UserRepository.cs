@@ -25,6 +25,9 @@ public class UserRepository : IUserRepository
         SELECT u.Id, u.OrganizationId, u.RoleId, u.Email, u.PasswordHash,
                u.FullName, u.CreatedAt, u.IsActive, u.MustChangePassword,
                CAST(CASE WHEN " + PendingInvitation + @" THEN 1 ELSE 0 END AS BIT) AS HasPendingInvitation,
+               (SELECT TOP 1 t.NewEmail FROM UserTokens t
+                WHERE t.UserId = u.Id AND t.Purpose = 'EmailChange' AND t.UsedAt IS NULL
+                  AND t.ExpiresAt > SYSUTCDATETIME()) AS PendingEmail,
                r.Id, r.Name, r.Description
         FROM Users u
         INNER JOIN Roles r ON u.RoleId = r.Id";
