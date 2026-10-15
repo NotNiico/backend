@@ -76,6 +76,18 @@ public class OrganizationRepository : IOrganizationRepository
         return rows > 0;
     }
 
+    public async Task<bool> UpdateLocationAsync(int id, OrganizationLocationDto dto)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(@"
+            UPDATE Organizations
+            SET Address = @Address, Neighborhood = @Neighborhood, City = @City,
+                Latitude = @Latitude, Longitude = @Longitude
+            WHERE Id = @Id",
+            new { dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, Id = id });
+        return rows > 0;
+    }
+
     public async Task<bool> DeactivateAsync(int id)
     {
         using var conn = CreateConnection();

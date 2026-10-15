@@ -1,5 +1,7 @@
 namespace Application.DTOs.Organizations;
 
+using Domain.Entities;
+
 public class OrganizationDto
 {
     public int Id { get; set; }
@@ -16,4 +18,22 @@ public class OrganizationDto
     public decimal? Longitude { get; set; }
     public DateTime CreatedAt { get; set; }
     public int UserCount { get; set; }
+
+    public static OrganizationDto From(Organization o) => new()
+    {
+        Id = o.Id,
+        Name = o.Name,
+        Type = o.Type,
+        IsActive = o.IsActive,
+        CoworkingPublicEnabled = o.CoworkingPublicEnabled,
+        CheckinEnabled = o.CheckinEnabled,
+        TimeZoneId = o.TimeZoneId,
+        Address = o.Address,
+        Neighborhood = o.Neighborhood,
+        City = o.City,
+        Latitude = o.Latitude,
+        Longitude = o.Longitude,
+        CreatedAt = o.CreatedAt,
+        UserCount = o.UserCount
+    };
 }

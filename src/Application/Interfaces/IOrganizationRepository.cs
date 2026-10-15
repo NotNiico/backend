@@ -9,5 +9,6 @@ public interface IOrganizationRepository
     Task<IEnumerable<Organization>> GetAllAsync();
     Task<int> CreateAsync(CreateOrganizationDto dto);
     Task<bool> UpdateAsync(int id, UpdateOrganizationDto dto);
+    Task<bool> UpdateLocationAsync(int id, OrganizationLocationDto dto);
     Task<bool> DeactivateAsync(int id);
 }
