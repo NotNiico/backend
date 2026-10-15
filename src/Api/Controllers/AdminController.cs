@@ -33,7 +33,7 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> GetAll()
     {
         var orgs = await _orgRepo.GetAllAsync();
-        return Ok(orgs.Select(ToDto));
+        return Ok(orgs.Select(OrganizationDto.From));
     }
 
     [HttpPost("organizations")]
@@ -50,7 +50,7 @@ public class AdminController : ControllerBase
 
         var id = await _orgRepo.CreateAsync(dto);
         var org = await _orgRepo.GetByIdAsync(id);
-        return CreatedAtAction(nameof(GetById), new { id }, ToDto(org!));
+        return CreatedAtAction(nameof(GetById), new { id }, OrganizationDto.From(org!));
     }
 
     [HttpGet("organizations/{id}")]
@@ -58,7 +58,7 @@ public class AdminController : ControllerBase
     {
         var org = await _orgRepo.GetByIdAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
-        return Ok(ToDto(org));
+        return Ok(OrganizationDto.From(org));
     }
 
     [HttpPut("organizations/{id}")]
@@ -122,23 +122,6 @@ public class AdminController : ControllerBase
         return Ok(new { message = $"Administrador creado. Email de bienvenida enviado a {dto.Email}." });
     }
 
-    private static OrganizationDto ToDto(Organization o) => new()
-    {
-        Id = o.Id,
-        Name = o.Name,
-        Type = o.Type,
-        IsActive = o.IsActive,
-        CoworkingPublicEnabled = o.CoworkingPublicEnabled,
-        CheckinEnabled = o.CheckinEnabled,
-        TimeZoneId = o.TimeZoneId,
-        Address = o.Address,
-        Neighborhood = o.Neighborhood,
-        City = o.City,
-        Latitude = o.Latitude,
-        Longitude = o.Longitude,
-        CreatedAt = o.CreatedAt,
-        UserCount = o.UserCount
-    };
 
     private static string GenerateTemporaryPassword()
     {
