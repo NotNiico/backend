@@ -13,10 +13,12 @@ using Application.Interfaces;
 public class OrganizationsController : ControllerBase
 {
     private readonly IOrganizationRepository _orgRepo;
+    private readonly IGeocoder _geocoder;
 
-    public OrganizationsController(IOrganizationRepository orgRepo)
+    public OrganizationsController(IOrganizationRepository orgRepo, IGeocoder geocoder)
     {
         _orgRepo = orgRepo;
+        _geocoder = geocoder;
     }
 
     [HttpGet("me")]
@@ -34,13 +36,11 @@ public class OrganizationsController : ControllerBase
         var org = await _orgRepo.GetByIdAsync(orgId);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
 
-        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
-            return BadRequest(new { message = invalid });
-
-        if (CoworkingPublishing.Validate(org.CoworkingPublicEnabled, dto.Address, dto.City, dto.Latitude, dto.Longitude) is string unpublishable)
-            return BadRequest(new { message = unpublishable });
+        if (await LocationGeocoding.PrepareAsync(_geocoder, dto, org.CoworkingPublicEnabled) is string locationError)
+            return BadRequest(new { message = locationError });
 
         await _orgRepo.UpdateLocationAsync(orgId, dto);
-        return Ok(new { message = "Ubicación actualizada." });
+        var updated = await _orgRepo.GetByIdAsync(orgId);
+        return Ok(OrganizationDto.From(updated!));
     }
 }

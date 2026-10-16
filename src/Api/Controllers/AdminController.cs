@@ -18,15 +18,18 @@ public class AdminController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly IUserRepository _userRepo;
     private readonly IEmailService _emailService;
+    private readonly IGeocoder _geocoder;
 
     public AdminController(
         IOrganizationRepository orgRepo,
         IUserRepository userRepo,
-        IEmailService emailService)
+        IEmailService emailService,
+        IGeocoder geocoder)
     {
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
+        _geocoder = geocoder;
     }
 
     [HttpGet("organizations")]
@@ -42,11 +45,8 @@ public class AdminController : ControllerBase
         if (!string.IsNullOrWhiteSpace(dto.TimeZoneId) && !AppTimeZone.IsValidId(dto.TimeZoneId))
             return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
 
-        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
-            return BadRequest(new { message = invalid });
-
-        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, dto.Address, dto.City, dto.Latitude, dto.Longitude) is string unpublishable)
-            return BadRequest(new { message = unpublishable });
+        if (await LocationGeocoding.PrepareAsync(_geocoder, dto, dto.CoworkingPublicEnabled) is string locationError)
+            return BadRequest(new { message = locationError });
 
         var id = await _orgRepo.CreateAsync(dto);
         var org = await _orgRepo.GetByIdAsync(id);
@@ -71,14 +71,12 @@ public class AdminController : ControllerBase
         if (!AppTimeZone.IsValidId(dto.TimeZoneId))
             return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
 
-        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
-            return BadRequest(new { message = invalid });
-
-        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, dto.Address, dto.City, dto.Latitude, dto.Longitude) is string unpublishable)
-            return BadRequest(new { message = unpublishable });
+        if (await LocationGeocoding.PrepareAsync(_geocoder, dto, dto.CoworkingPublicEnabled) is string locationError)
+            return BadRequest(new { message = locationError });
 
         await _orgRepo.UpdateAsync(id, dto);
-        return Ok(new { message = "Organización actualizada." });
+        var updated = await _orgRepo.GetByIdAsync(id);
+        return Ok(OrganizationDto.From(updated!));
     }
 
     [HttpPut("organizations/{id}/deactivate")]
