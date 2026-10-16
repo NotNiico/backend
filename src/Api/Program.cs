@@ -11,6 +11,7 @@ using Api.Middleware;
 using Application.Interfaces;
 using Domain.Enums;
 using Infrastructure.Auth;
+using Infrastructure.Geo;
 using Infrastructure.Repositories;
 using Infrastructure.Services;
 using Infrastructure.TypeHandlers;
@@ -52,6 +53,13 @@ builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
+builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        builder.Configuration["Geocoding:UserAgent"] ?? "Optimeet/1.0 (support@optimeet.com)");
+});
 
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
 
