@@ -39,7 +39,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         if (reservation.Status != "PendingPayment")
             throw new InvalidOperationException($"La reserva ya no está esperando pago (estado: {reservation.Status}).");
 
-        if (!await _payments.MarkApprovedAsync(reservationId, mpPaymentId, mpStatusDetail))
+        if (!await _payments.MarkApprovedAsync(reservationId, mpPaymentId, mpStatusDetail, null, DateTime.UtcNow))
             throw new InvalidOperationException("El pago ya fue procesado.");
 
         var space = await _spaces.GetByIdAsync(reservation.TargetId, reservation.OrganizationId)

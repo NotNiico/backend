@@ -1,6 +1,7 @@
 namespace Infrastructure.Repositories;
 
 using Application.Interfaces;
+using Application.Payments;
 using Dapper;
 using Domain.Entities;
 using Microsoft.Data.SqlClient;
@@ -18,17 +19,17 @@ public class PaymentRepository : IPaymentRepository
     private SqlConnection CreateConnection() => new(_connectionString);
 
     private const string SelectColumns = @"
-        SELECT Id, OrganizationId, ReservationId, Amount, Currency, Status,
-               MpPreferenceId, MpPaymentId, MpStatusDetail, CreatedAt, UpdatedAt, RefundedAt
+        SELECT Id, OrganizationId, ReservationId, Amount, Currency, Status, Provider, ProviderPaymentId,
+               StatusDetail, CardBrand, CardLast4, PaidAt, AttemptCount, CreatedAt, UpdatedAt, RefundedAt
         FROM Payments";
 
     public async Task<int> CreateAsync(Payment payment)
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Payments (OrganizationId, ReservationId, Amount, Currency, Status, MpPreferenceId)
+            INSERT INTO Payments (OrganizationId, ReservationId, Amount, Currency, Status, Provider)
             OUTPUT INSERTED.Id
-            VALUES (@OrganizationId, @ReservationId, @Amount, @Currency, @Status, @MpPreferenceId)",
+            VALUES (@OrganizationId, @ReservationId, @Amount, @Currency, @Status, @Provider)",
             new
             {
                 payment.OrganizationId,
@@ -36,7 +37,7 @@ public class PaymentRepository : IPaymentRepository
                 payment.Amount,
                 payment.Currency,
                 Status = payment.Status.ToString(),
-                payment.MpPreferenceId
+                payment.Provider
             });
     }
 
@@ -61,17 +62,66 @@ public class PaymentRepository : IPaymentRepository
         return rows.ToDictionary(p => p.ReservationId);
     }
 
-    public async Task<bool> MarkApprovedAsync(int reservationId, string? mpPaymentId, string? mpStatusDetail)
+    public async Task<bool> MarkApprovedAsync(int reservationId, string? providerPaymentId, string? statusDetail, CardInput? card, DateTime paidAt)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(@"
             UPDATE Payments
             SET Status = 'Approved',
-                MpPaymentId = COALESCE(@MpPaymentId, MpPaymentId),
-                MpStatusDetail = @MpStatusDetail,
+                ProviderPaymentId = COALESCE(@ProviderPaymentId, ProviderPaymentId),
+                StatusDetail = @StatusDetail,
+                CardBrand = COALESCE(@CardBrand, CardBrand),
+                CardLast4 = COALESCE(@CardLast4, CardLast4),
+                PaidAt = @PaidAt,
+                AttemptCount = AttemptCount + 1,
                 UpdatedAt = SYSUTCDATETIME()
-            WHERE ReservationId = @ReservationId AND Status = 'Pending'",
-            new { ReservationId = reservationId, MpPaymentId = mpPaymentId, MpStatusDetail = mpStatusDetail });
+            WHERE ReservationId = @ReservationId AND Status IN ('Pending', 'Rejected')",
+            new
+            {
+                ReservationId = reservationId,
+                ProviderPaymentId = providerPaymentId,
+                StatusDetail = statusDetail,
+                CardBrand = card?.Brand,
+                CardLast4 = card?.Last4,
+                PaidAt = paidAt
+            });
+
+        return rows > 0;
+    }
+
+    public async Task<bool> MarkRejectedAsync(int reservationId, string statusDetail, CardInput card)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(@"
+            UPDATE Payments
+            SET Status = 'Rejected',
+                StatusDetail = @StatusDetail,
+                CardBrand = @CardBrand,
+                CardLast4 = @CardLast4,
+                AttemptCount = AttemptCount + 1,
+                UpdatedAt = SYSUTCDATETIME()
+            WHERE ReservationId = @ReservationId AND Status IN ('Pending', 'Rejected')",
+            new
+            {
+                ReservationId = reservationId,
+                StatusDetail = statusDetail,
+                CardBrand = card.Brand,
+                CardLast4 = card.Last4
+            });
+
+        return rows > 0;
+    }
+
+    public async Task<bool> MarkRefundedAsync(int reservationId, DateTime refundedAt)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(@"
+            UPDATE Payments
+            SET Status = 'Refunded',
+                RefundedAt = @RefundedAt,
+                UpdatedAt = SYSUTCDATETIME()
+            WHERE ReservationId = @ReservationId AND Status = 'Approved'",
+            new { ReservationId = reservationId, RefundedAt = refundedAt });
 
         return rows > 0;
     }

@@ -7,12 +7,24 @@ public class PaymentSummaryDto
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "ARS";
     public string Status { get; set; } = null!;
+    public string? CardBrand { get; set; }
+    public string? CardLast4 { get; set; }
+    public string? ProviderPaymentId { get; set; }
+    public string? StatusDetail { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public DateTime? RefundedAt { get; set; }
 
     public static PaymentSummaryDto From(Payment p) => new()
     {
         Amount = p.Amount,
         Currency = p.Currency,
         Status = p.Status.ToString(),
+        CardBrand = p.CardBrand,
+        CardLast4 = p.CardLast4,
+        ProviderPaymentId = p.ProviderPaymentId,
+        StatusDetail = p.StatusDetail,
+        PaidAt = p.PaidAt,
+        RefundedAt = p.RefundedAt,
     };
 }
 
