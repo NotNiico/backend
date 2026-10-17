@@ -16,6 +16,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     private readonly IApprovalRepository _approvals;
     private readonly ICheckinRepository _checkins;
     private readonly IPaymentGateway _gateway;
+    private readonly IReservationNotifier _notifier;
     private readonly TimeProvider _clock;
     private readonly ILogger<CoworkingBookingService> _logger;
 
@@ -27,6 +28,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         IApprovalRepository approvals,
         ICheckinRepository checkins,
         IPaymentGateway gateway,
+        IReservationNotifier notifier,
         TimeProvider clock,
         ILogger<CoworkingBookingService> logger)
     {
@@ -37,6 +39,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         _approvals = approvals;
         _checkins = checkins;
         _gateway = gateway;
+        _notifier = notifier;
         _clock = clock;
         _logger = logger;
     }
@@ -63,16 +66,20 @@ public class CoworkingBookingService : ICoworkingBookingService
 
         await ConfirmPaidReservationAsync(reservation);
 
-        var updated = (await _reservations.GetByIdAsync(reservation.Id, reservation.OrganizationId))!;
-        var paid = (await _payments.GetByReservationIdAsync(reservation.Id))!;
+        var (updated, paid) = await ReloadAsync(reservation.Id, reservation.OrganizationId);
+        await _notifier.PaymentApprovedAsync(updated, paid!);
 
-        return new PaymentAttempt(true, result.StatusDetail, null, updated, paid);
+        return new PaymentAttempt(true, result.StatusDetail, null, updated, paid!);
     }
 
     public async Task ApproveAsync(Approval approval, int approverId, string? comments)
     {
         await _approvals.DecideAsync(approval.Id, approverId, "Approved", comments);
         await ConfirmAsync(approval.ReservationId, approval.OrganizationId);
+
+        var (reservation, payment) = await ReloadAsync(approval.ReservationId, approval.OrganizationId);
+        if (payment != null)
+            await _notifier.ApprovedAsync(reservation, payment);
     }
 
     public async Task RejectAsync(Approval approval, int approverId, string? comments)
@@ -83,20 +90,29 @@ public class CoworkingBookingService : ICoworkingBookingService
         var payment = await _payments.GetByReservationIdAsync(approval.ReservationId);
         if (payment is { Status: PaymentStatus.Approved })
             await RefundAsync(payment);
+
+        var (reservation, refunded) = await ReloadAsync(approval.ReservationId, approval.OrganizationId);
+        if (refunded != null)
+            await _notifier.RejectedAsync(reservation, refunded, comments);
     }
 
     public async Task<CancellationOutcome> CancelAsync(Reservation reservation)
     {
         var payment = await _payments.GetByReservationIdAsync(reservation.Id);
-        var refunds = payment is { Status: PaymentStatus.Approved } &&
-                      CancellationPolicy.RefundsIfCancelledAt(reservation.StartTime, _clock.UtcNow());
+        var wasPaid = payment is { Status: PaymentStatus.Approved };
+        var refunds = wasPaid && CancellationPolicy.RefundsIfCancelledAt(reservation.StartTime, _clock.UtcNow());
 
         await _reservations.DeleteAsync(reservation.Id, reservation.OrganizationId);
 
-        if (!refunds || !await RefundAsync(payment!))
-            return CancellationOutcome.WithoutRefund;
+        var refunded = refunds && await RefundAsync(payment!);
 
-        return new CancellationOutcome(true, payment!.Amount);
+        if (wasPaid)
+        {
+            var (cancelled, current) = await ReloadAsync(reservation.Id, reservation.OrganizationId);
+            await _notifier.CancelledAsync(cancelled, current!, refunded);
+        }
+
+        return refunded ? new CancellationOutcome(true, payment!.Amount) : CancellationOutcome.WithoutRefund;
     }
 
     public async Task ExpireUnansweredAsync(int reservationId)
@@ -108,6 +124,16 @@ public class CoworkingBookingService : ICoworkingBookingService
         if (reservation?.Status != "Expired") return;
 
         await RefundAsync(payment);
+
+        var (expired, refunded) = await ReloadAsync(reservationId, payment.OrganizationId);
+        await _notifier.LapsedAsync(expired, refunded!);
+    }
+
+    private async Task<(Reservation Reservation, Payment? Payment)> ReloadAsync(int reservationId, int organizationId)
+    {
+        var reservation = (await _reservations.GetByIdAsync(reservationId, organizationId))!;
+        var payment = await _payments.GetByReservationIdAsync(reservationId);
+        return (reservation, payment);
     }
 
     private async Task<bool> RefundAsync(Payment payment)
