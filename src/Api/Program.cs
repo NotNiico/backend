@@ -12,6 +12,7 @@ using Application.Interfaces;
 using Domain.Enums;
 using Infrastructure.Auth;
 using Infrastructure.Geo;
+using Infrastructure.Payments;
 using Infrastructure.Repositories;
 using Infrastructure.Services;
 using Infrastructure.TypeHandlers;
@@ -52,6 +53,7 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IPaymentGateway, SimulatedPaymentGateway>();
 builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
 builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 {

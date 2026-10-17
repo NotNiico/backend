@@ -29,7 +29,6 @@ public class CoworkingController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly ICoworkingBookingService _booking;
     private readonly IFileStorage _storage;
-    private readonly IHostEnvironment _env;
     private readonly TimeProvider _clock;
 
     public CoworkingController(
@@ -39,7 +38,6 @@ public class CoworkingController : ControllerBase
         IOrganizationRepository orgRepo,
         ICoworkingBookingService booking,
         IFileStorage storage,
-        IHostEnvironment env,
         TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
@@ -48,7 +46,6 @@ public class CoworkingController : ControllerBase
         _orgRepo = orgRepo;
         _booking = booking;
         _storage = storage;
-        _env = env;
         _clock = clock;
     }
 
@@ -263,21 +260,23 @@ public class CoworkingController : ControllerBase
         return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment));
     }
 
-    [HttpPost("reservations/{id}/dev-confirm")]
-    public async Task<IActionResult> DevConfirm(int id)
+    [HttpPost("reservations/{id}/pay")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public async Task<IActionResult> Pay(int id, [FromBody] PayReservationDto dto)
     {
-        if (!_env.IsDevelopment())
-            return NotFound();
-
         var reservation = await _reservationRepo.GetByIdForUserAsync(id, GetUserId());
         if (reservation == null)
             return NotFound(new { message = "Reserva no encontrada." });
 
         try
         {
-            var confirmed = await _booking.ConfirmPaymentAsync(id, null, "dev-confirm");
-            var payment = await _paymentRepo.GetByReservationIdAsync(id);
-            return Ok(CoworkingReservationDto.From(confirmed, payment));
+            var attempt = await _booking.PayAsync(reservation, dto.ToCard());
+
+            if (!attempt.Approved)
+                return StatusCode(StatusCodes.Status402PaymentRequired,
+                    new { message = attempt.Message, code = attempt.StatusDetail });
+
+            return Ok(CoworkingReservationDto.From(attempt.Reservation, attempt.Payment));
         }
         catch (InvalidOperationException ex)
         {
