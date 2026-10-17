@@ -44,15 +44,33 @@ public class ReservationExpirationService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var reservations = scope.ServiceProvider.GetRequiredService<IReservationRepository>();
+            var booking = scope.ServiceProvider.GetRequiredService<ICoworkingBookingService>();
+            var now = _clock.UtcNow();
 
-            var expired = await reservations.ExpirePendingAsync(_clock.UtcNow());
+            var paidRequests = await reservations.GetPaidRequestIdsToExpireAsync(now);
+            var expired = await reservations.ExpirePendingAsync(now);
 
             if (expired > 0)
                 _logger.LogInformation("Expiradas {Count} reservas pendientes vencidas.", expired);
+
+            foreach (var reservationId in paidRequests)
+                await RefundUnansweredAsync(booking, reservationId);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Fallo la expiracion de reservas pendientes.");
+        }
+    }
+
+    private async Task RefundUnansweredAsync(ICoworkingBookingService booking, int reservationId)
+    {
+        try
+        {
+            await booking.ExpireUnansweredAsync(reservationId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Fallo el reembolso de la solicitud vencida {ReservationId}.", reservationId);
         }
     }
 }

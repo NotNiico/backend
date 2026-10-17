@@ -182,9 +182,10 @@ public class CoworkingController : ControllerBase
     {
         var reservations = (await _reservationRepo.GetAllByUserIdAsync(GetUserId())).ToList();
         var payments = await _paymentRepo.GetByReservationIdsAsync(reservations.Select(r => r.Id));
+        var now = _clock.UtcNow();
 
         return Ok(reservations.Select(r =>
-            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id))));
+            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id), now)));
     }
 
     [HttpGet("reservations/{id}")]
@@ -195,7 +196,7 @@ public class CoworkingController : ControllerBase
             return NotFound(new { message = "Reserva no encontrada." });
 
         var payment = await _paymentRepo.GetByReservationIdAsync(id);
-        return Ok(CoworkingReservationDto.From(reservation, payment));
+        return Ok(CoworkingReservationDto.From(reservation, payment, _clock.UtcNow()));
     }
 
     [HttpPost("reservations")]
@@ -257,7 +258,7 @@ public class CoworkingController : ControllerBase
         var created = await _reservationRepo.GetByIdAsync(id, space.OrganizationId);
         var payment = await _paymentRepo.GetByReservationIdAsync(id);
 
-        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment));
+        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment, now));
     }
 
     [HttpPost("reservations/{id}/pay")]
@@ -276,7 +277,7 @@ public class CoworkingController : ControllerBase
                 return StatusCode(StatusCodes.Status402PaymentRequired,
                     new { message = attempt.Message, code = attempt.StatusDetail });
 
-            return Ok(CoworkingReservationDto.From(attempt.Reservation, attempt.Payment));
+            return Ok(CoworkingReservationDto.From(attempt.Reservation, attempt.Payment, _clock.UtcNow()));
         }
         catch (InvalidOperationException ex)
         {
@@ -298,7 +299,7 @@ public class CoworkingController : ControllerBase
         if (reservation.EndTime <= _clock.UtcNow())
             return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
 
-        await _reservationRepo.DeleteAsync(id, reservation.OrganizationId);
-        return Ok(new { message = "Reserva cancelada." });
+        var outcome = await _booking.CancelAsync(reservation);
+        return Ok(new { message = "Reserva cancelada.", refunded = outcome.Refunded, refundedAmount = outcome.RefundedAmount });
     }
 }

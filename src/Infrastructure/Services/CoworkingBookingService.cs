@@ -5,6 +5,7 @@ using Application.Payments;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 public class CoworkingBookingService : ICoworkingBookingService
 {
@@ -16,6 +17,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     private readonly ICheckinRepository _checkins;
     private readonly IPaymentGateway _gateway;
     private readonly TimeProvider _clock;
+    private readonly ILogger<CoworkingBookingService> _logger;
 
     public CoworkingBookingService(
         IReservationRepository reservations,
@@ -25,7 +27,8 @@ public class CoworkingBookingService : ICoworkingBookingService
         IApprovalRepository approvals,
         ICheckinRepository checkins,
         IPaymentGateway gateway,
-        TimeProvider clock)
+        TimeProvider clock,
+        ILogger<CoworkingBookingService> logger)
     {
         _reservations = reservations;
         _payments = payments;
@@ -35,6 +38,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         _checkins = checkins;
         _gateway = gateway;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<PaymentAttempt> PayAsync(Reservation reservation, CardInput card)
@@ -63,6 +67,59 @@ public class CoworkingBookingService : ICoworkingBookingService
         var paid = (await _payments.GetByReservationIdAsync(reservation.Id))!;
 
         return new PaymentAttempt(true, result.StatusDetail, null, updated, paid);
+    }
+
+    public async Task ApproveAsync(Approval approval, int approverId, string? comments)
+    {
+        await _approvals.DecideAsync(approval.Id, approverId, "Approved", comments);
+        await ConfirmAsync(approval.ReservationId, approval.OrganizationId);
+    }
+
+    public async Task RejectAsync(Approval approval, int approverId, string? comments)
+    {
+        await _approvals.DecideAsync(approval.Id, approverId, "Rejected", comments);
+        await _reservations.UpdateStatusAsync(approval.ReservationId, "Rejected", approval.OrganizationId);
+
+        var payment = await _payments.GetByReservationIdAsync(approval.ReservationId);
+        if (payment is { Status: PaymentStatus.Approved })
+            await RefundAsync(payment);
+    }
+
+    public async Task<CancellationOutcome> CancelAsync(Reservation reservation)
+    {
+        var payment = await _payments.GetByReservationIdAsync(reservation.Id);
+        var refunds = payment is { Status: PaymentStatus.Approved } &&
+                      CancellationPolicy.RefundsIfCancelledAt(reservation.StartTime, _clock.UtcNow());
+
+        await _reservations.DeleteAsync(reservation.Id, reservation.OrganizationId);
+
+        if (!refunds || !await RefundAsync(payment!))
+            return CancellationOutcome.WithoutRefund;
+
+        return new CancellationOutcome(true, payment!.Amount);
+    }
+
+    public async Task ExpireUnansweredAsync(int reservationId)
+    {
+        var payment = await _payments.GetByReservationIdAsync(reservationId);
+        if (payment is not { Status: PaymentStatus.Approved }) return;
+
+        var reservation = await _reservations.GetByIdAsync(reservationId, payment.OrganizationId);
+        if (reservation?.Status != "Expired") return;
+
+        await RefundAsync(payment);
+    }
+
+    private async Task<bool> RefundAsync(Payment payment)
+    {
+        if (!await _gateway.RefundAsync(payment.ProviderPaymentId))
+        {
+            _logger.LogWarning("El gateway no pudo reembolsar el pago {PaymentId} de la reserva {ReservationId}.",
+                payment.Id, payment.ReservationId);
+            return false;
+        }
+
+        return await _payments.MarkRefundedAsync(payment.ReservationId, _clock.UtcNow());
     }
 
     private static void EnsurePayable(Reservation reservation, Payment payment, DateTime now)

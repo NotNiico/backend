@@ -264,6 +264,21 @@ public class ReservationRepository : IReservationRepository
         return rows > 0;
     }
 
+    public async Task<IReadOnlyList<int>> GetPaidRequestIdsToExpireAsync(DateTime utcNow)
+    {
+        using var conn = CreateConnection();
+        var ids = await conn.QueryAsync<int>(@"
+            SELECT r.Id
+            FROM Reservations r
+            INNER JOIN Payments p ON p.ReservationId = r.Id
+            WHERE r.Status = 'Pending'
+              AND r.StartTime <= @Now
+              AND p.Status = 'Approved'",
+            new { Now = utcNow });
+
+        return ids.ToList();
+    }
+
     public async Task<int> ExpirePendingAsync(DateTime utcNow)
     {
         using var conn = CreateConnection();

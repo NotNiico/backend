@@ -19,5 +19,6 @@ public interface IReservationRepository
     Task<int> CreateAsync(Reservation reservation);
     Task<bool> UpdateStatusAsync(int id, string status, int organizationId);
     Task<bool> DeleteAsync(int id, int organizationId);
+    Task<IReadOnlyList<int>> GetPaidRequestIdsToExpireAsync(DateTime utcNow);
     Task<int> ExpirePendingAsync(DateTime utcNow);
 }

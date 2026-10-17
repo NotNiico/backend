@@ -1,6 +1,8 @@
 namespace Application.DTOs.Coworking;
 
+using Application.Payments;
 using Domain.Entities;
+using Domain.Enums;
 
 public class PaymentSummaryDto
 {
@@ -32,8 +34,9 @@ public class CoworkingReservationDto : ReservationDto
 {
     public DateTime? HoldUntil { get; set; }
     public PaymentSummaryDto? Payment { get; set; }
+    public bool RefundsIfCancelledNow { get; set; }
 
-    public static CoworkingReservationDto From(Reservation r, Payment? payment) => new()
+    public static CoworkingReservationDto From(Reservation r, Payment? payment, DateTime utcNow) => new()
     {
         Id = r.Id,
         UserId = r.UserId,
@@ -53,5 +56,7 @@ public class CoworkingReservationDto : ReservationDto
         ApproverName = r.Approval?.Approver?.FullName,
         HoldUntil = r.HoldUntil,
         Payment = payment is null ? null : PaymentSummaryDto.From(payment),
+        RefundsIfCancelledNow = payment is { Status: PaymentStatus.Approved } &&
+                                CancellationPolicy.RefundsIfCancelledAt(r.StartTime, utcNow),
     };
 }

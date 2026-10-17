@@ -19,6 +19,8 @@ public class ApprovalsController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly IPaymentRepository _paymentRepo;
+    private readonly ICoworkingBookingService _coworking;
     private readonly TimeProvider _clock;
 
     public ApprovalsController(
@@ -26,14 +28,21 @@ public class ApprovalsController : ControllerBase
         IReservationRepository reservationRepo,
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
+        IPaymentRepository paymentRepo,
+        ICoworkingBookingService coworking,
         TimeProvider clock)
     {
         _approvalRepo = approvalRepo;
         _reservationRepo = reservationRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
+        _paymentRepo = paymentRepo;
+        _coworking = coworking;
         _clock = clock;
     }
+
+    private async Task<bool> IsCoworkingAsync(Approval approval) =>
+        await _paymentRepo.GetByReservationIdAsync(approval.ReservationId) != null;
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
@@ -117,6 +126,12 @@ public class ApprovalsController : ControllerBase
         if (approval.Reservation?.Status != "Pending")
             return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
 
+        if (await IsCoworkingAsync(approval))
+        {
+            await _coworking.ApproveAsync(approval, approverId, dto.Comments);
+            return Ok(new { message = "Reserva aprobada." });
+        }
+
         await _approvalRepo.DecideAsync(id, approverId, "Approved", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
@@ -157,6 +172,12 @@ public class ApprovalsController : ControllerBase
 
         if (approval.Reservation?.Status != "Pending")
             return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
+
+        if (await IsCoworkingAsync(approval))
+        {
+            await _coworking.RejectAsync(approval, approverId, dto.Comments);
+            return Ok(new { message = "Reserva rechazada." });
+        }
 
         await _approvalRepo.DecideAsync(id, approverId, "Rejected", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Rejected", orgId);
