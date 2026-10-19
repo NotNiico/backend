@@ -29,7 +29,6 @@ public class CoworkingController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly ICoworkingBookingService _booking;
     private readonly IFileStorage _storage;
-    private readonly IHostEnvironment _env;
     private readonly TimeProvider _clock;
 
     public CoworkingController(
@@ -39,7 +38,6 @@ public class CoworkingController : ControllerBase
         IOrganizationRepository orgRepo,
         ICoworkingBookingService booking,
         IFileStorage storage,
-        IHostEnvironment env,
         TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
@@ -48,7 +46,6 @@ public class CoworkingController : ControllerBase
         _orgRepo = orgRepo;
         _booking = booking;
         _storage = storage;
-        _env = env;
         _clock = clock;
     }
 
@@ -185,9 +182,10 @@ public class CoworkingController : ControllerBase
     {
         var reservations = (await _reservationRepo.GetAllByUserIdAsync(GetUserId())).ToList();
         var payments = await _paymentRepo.GetByReservationIdsAsync(reservations.Select(r => r.Id));
+        var now = _clock.UtcNow();
 
         return Ok(reservations.Select(r =>
-            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id))));
+            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id), now)));
     }
 
     [HttpGet("reservations/{id}")]
@@ -198,7 +196,7 @@ public class CoworkingController : ControllerBase
             return NotFound(new { message = "Reserva no encontrada." });
 
         var payment = await _paymentRepo.GetByReservationIdAsync(id);
-        return Ok(CoworkingReservationDto.From(reservation, payment));
+        return Ok(CoworkingReservationDto.From(reservation, payment, _clock.UtcNow()));
     }
 
     [HttpPost("reservations")]
@@ -260,24 +258,26 @@ public class CoworkingController : ControllerBase
         var created = await _reservationRepo.GetByIdAsync(id, space.OrganizationId);
         var payment = await _paymentRepo.GetByReservationIdAsync(id);
 
-        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment));
+        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment, now));
     }
 
-    [HttpPost("reservations/{id}/dev-confirm")]
-    public async Task<IActionResult> DevConfirm(int id)
+    [HttpPost("reservations/{id}/pay")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public async Task<IActionResult> Pay(int id, [FromBody] PayReservationDto dto)
     {
-        if (!_env.IsDevelopment())
-            return NotFound();
-
         var reservation = await _reservationRepo.GetByIdForUserAsync(id, GetUserId());
         if (reservation == null)
             return NotFound(new { message = "Reserva no encontrada." });
 
         try
         {
-            var confirmed = await _booking.ConfirmPaymentAsync(id, null, "dev-confirm");
-            var payment = await _paymentRepo.GetByReservationIdAsync(id);
-            return Ok(CoworkingReservationDto.From(confirmed, payment));
+            var attempt = await _booking.PayAsync(reservation, dto.ToCard());
+
+            if (!attempt.Approved)
+                return StatusCode(StatusCodes.Status402PaymentRequired,
+                    new { message = attempt.Message, code = attempt.StatusDetail });
+
+            return Ok(CoworkingReservationDto.From(attempt.Reservation, attempt.Payment, _clock.UtcNow()));
         }
         catch (InvalidOperationException ex)
         {
@@ -299,7 +299,7 @@ public class CoworkingController : ControllerBase
         if (reservation.EndTime <= _clock.UtcNow())
             return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
 
-        await _reservationRepo.DeleteAsync(id, reservation.OrganizationId);
-        return Ok(new { message = "Reserva cancelada." });
+        var outcome = await _booking.CancelAsync(reservation);
+        return Ok(new { message = "Reserva cancelada.", refunded = outcome.Refunded, refundedAmount = outcome.RefundedAmount });
     }
 }

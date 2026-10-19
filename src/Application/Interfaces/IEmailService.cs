@@ -1,5 +1,7 @@
 namespace Application.Interfaces;
 
+using Application.Emails;
+
 public interface IEmailService
 {
     Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword);
@@ -8,4 +10,10 @@ public interface IEmailService
     Task SendEmailVerificationAsync(string to, string fullName, string verificationLink);
     Task SendEmailChangeConfirmationAsync(string to, string fullName, string confirmationLink);
     Task SendEmailChangeRequestedAsync(string to, string fullName, string newEmail);
+    Task SendReservationConfirmedAsync(string to, string fullName, ReservationEmailDetails details, bool approvedByOrganization);
+    Task SendPaymentReceivedAwaitingApprovalAsync(string to, string fullName, ReservationEmailDetails details);
+    Task SendReservationRejectedAsync(string to, string fullName, ReservationEmailDetails details, string? comments);
+    Task SendReservationCancelledAsync(string to, string fullName, ReservationEmailDetails details, bool refunded);
+    Task SendApprovalLapsedAsync(string to, string fullName, ReservationEmailDetails details);
+    Task SendNewRequestToAdminAsync(string to, string fullName, ReservationEmailDetails details, string requesterName, string panelLink);
 }
