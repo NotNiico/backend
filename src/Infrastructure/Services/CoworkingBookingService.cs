@@ -67,7 +67,9 @@ public class CoworkingBookingService : ICoworkingBookingService
 
         var fee = await CalculateFeeAsync(reservation.OrganizationId, payment.Amount);
 
-        if (!await _payments.MarkApprovedAsync(reservation.Id, result.ProviderPaymentId, result.StatusDetail, card, now, fee))
+        var entries = LedgerPostings.ForSale(payment, fee, now);
+
+        if (!await _payments.MarkApprovedAsync(reservation.Id, result.ProviderPaymentId, result.StatusDetail, card, now, fee, entries))
             throw new InvalidOperationException("La reserva ya está pagada.");
 
         await ConfirmPaidReservationAsync(reservation);
@@ -158,6 +160,9 @@ public class CoworkingBookingService : ICoworkingBookingService
 
     private async Task<bool> RefundAsync(Payment payment)
     {
+        var now = _clock.UtcNow();
+        var entries = LedgerPostings.ForRefund(payment, now);
+
         if (!await _gateway.RefundAsync(payment.ProviderPaymentId))
         {
             _logger.LogWarning("El gateway no pudo reembolsar el pago {PaymentId} de la reserva {ReservationId}.",
@@ -165,7 +170,7 @@ public class CoworkingBookingService : ICoworkingBookingService
             return false;
         }
 
-        return await _payments.MarkRefundedAsync(payment.ReservationId, _clock.UtcNow());
+        return await _payments.MarkRefundedAsync(payment.ReservationId, now, entries);
     }
 
     private static void EnsurePayable(Reservation reservation, Payment payment, DateTime now)

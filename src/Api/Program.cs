@@ -20,6 +20,8 @@ using Infrastructure.TypeHandlers;
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<BookingMode>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PaymentStatus>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerAccount>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerEntryKind>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());

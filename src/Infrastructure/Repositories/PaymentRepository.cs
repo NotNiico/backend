@@ -63,9 +63,14 @@ public class PaymentRepository : IPaymentRepository
         return rows.ToDictionary(p => p.ReservationId);
     }
 
-    public async Task<bool> MarkApprovedAsync(int reservationId, string? providerPaymentId, string? statusDetail, CardInput? card, DateTime paidAt, FeeSplit fee)
+    public async Task<bool> MarkApprovedAsync(
+        int reservationId, string? providerPaymentId, string? statusDetail, CardInput? card, DateTime paidAt,
+        FeeSplit fee, IReadOnlyList<LedgerEntry> entries)
     {
         using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+
         var rows = await conn.ExecuteAsync(@"
             UPDATE Payments
             SET Status = 'Approved',
@@ -89,9 +94,10 @@ public class PaymentRepository : IPaymentRepository
                 PaidAt = paidAt,
                 CommissionPercent = fee.Percent,
                 CommissionAmount = fee.Commission
-            });
+            },
+            tx);
 
-        return rows > 0;
+        return await CommitWithEntriesAsync(conn, tx, rows, entries);
     }
 
     public async Task<bool> MarkRejectedAsync(int reservationId, string statusDetail, CardInput card)
@@ -117,17 +123,53 @@ public class PaymentRepository : IPaymentRepository
         return rows > 0;
     }
 
-    public async Task<bool> MarkRefundedAsync(int reservationId, DateTime refundedAt)
+    public async Task<bool> MarkRefundedAsync(int reservationId, DateTime refundedAt, IReadOnlyList<LedgerEntry> entries)
     {
         using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+
         var rows = await conn.ExecuteAsync(@"
             UPDATE Payments
             SET Status = 'Refunded',
                 RefundedAt = @RefundedAt,
                 UpdatedAt = SYSUTCDATETIME()
             WHERE ReservationId = @ReservationId AND Status = 'Approved'",
-            new { ReservationId = reservationId, RefundedAt = refundedAt });
+            new { ReservationId = reservationId, RefundedAt = refundedAt },
+            tx);
 
-        return rows > 0;
+        return await CommitWithEntriesAsync(conn, tx, rows, entries);
+    }
+
+    private static async Task<bool> CommitWithEntriesAsync(
+        SqlConnection conn, SqlTransaction tx, int updatedRows, IReadOnlyList<LedgerEntry> entries)
+    {
+        if (updatedRows == 0)
+        {
+            await tx.RollbackAsync();
+            return false;
+        }
+
+        await conn.ExecuteAsync(@"
+            INSERT INTO LedgerEntries
+                (OrganizationId, PaymentId, ReservationId, Account, Kind, Amount, Currency, Description, OccurredAt)
+            VALUES
+                (@OrganizationId, @PaymentId, @ReservationId, @Account, @Kind, @Amount, @Currency, @Description, @OccurredAt)",
+            entries.Select(e => new
+            {
+                e.OrganizationId,
+                e.PaymentId,
+                e.ReservationId,
+                Account = e.Account.ToString(),
+                Kind = e.Kind.ToString(),
+                e.Amount,
+                e.Currency,
+                e.Description,
+                e.OccurredAt
+            }),
+            tx);
+
+        await tx.CommitAsync();
+        return true;
     }
 }
