@@ -3,6 +3,7 @@
 -- Payments.CommissionPercent y CommissionAmount: la comisión se congela cuando el pago se aprueba.
 -- LedgerEntries: el estado de cuenta. Cada cobro y cada reembolso escribe sus asientos, con signo,
 -- para la cuenta de la organización o la de la plataforma. Los saldos se calculan sumando.
+-- Es una tabla ledger append-only (SQL Server 2022+): el motor no deja modificar ni borrar asientos.
 
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -42,6 +43,13 @@ ELSE
     PRINT 'CK_Payments_Commission ya existia: sin cambios.';
 GO
 
+IF EXISTS (SELECT 1 FROM sys.tables WHERE object_id = OBJECT_ID('dbo.LedgerEntries') AND ledger_type = 0)
+BEGIN
+    DROP TABLE LedgerEntries;
+    PRINT 'LedgerEntries era una tabla comun: se borra para recrearla como ledger. Los asientos se regeneran abajo.';
+END
+GO
+
 IF OBJECT_ID('dbo.LedgerEntries', 'U') IS NULL
 BEGIN
     CREATE TABLE LedgerEntries (
@@ -72,14 +80,15 @@ BEGIN
 
         CONSTRAINT CK_LedgerEntries_Kind
             CHECK (Kind IN ('Sale', 'Commission', 'Refund', 'CommissionReversal', 'Payout'))
-    );
+    )
+    WITH (LEDGER = ON (APPEND_ONLY = ON));
 
     CREATE INDEX IX_LedgerEntries_Org_OccurredAt ON LedgerEntries (OrganizationId, OccurredAt);
     CREATE INDEX IX_LedgerEntries_Account_OccurredAt ON LedgerEntries (Account, OccurredAt);
     CREATE UNIQUE INDEX UX_LedgerEntries_Payment_Kind
         ON LedgerEntries (PaymentId, Kind) WHERE PaymentId IS NOT NULL;
 
-    PRINT 'Tabla LedgerEntries creada.';
+    PRINT 'Tabla LedgerEntries creada como ledger append-only.';
 END
 ELSE
     PRINT 'Tabla LedgerEntries ya existia: sin cambios.';
