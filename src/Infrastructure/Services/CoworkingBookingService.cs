@@ -5,6 +5,7 @@ using Application.Payments;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 public class CoworkingBookingService : ICoworkingBookingService
@@ -18,6 +19,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     private readonly IPaymentGateway _gateway;
     private readonly IReservationNotifier _notifier;
     private readonly TimeProvider _clock;
+    private readonly IConfiguration _config;
     private readonly ILogger<CoworkingBookingService> _logger;
 
     public CoworkingBookingService(
@@ -30,6 +32,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         IPaymentGateway gateway,
         IReservationNotifier notifier,
         TimeProvider clock,
+        IConfiguration config,
         ILogger<CoworkingBookingService> logger)
     {
         _reservations = reservations;
@@ -41,6 +44,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         _gateway = gateway;
         _notifier = notifier;
         _clock = clock;
+        _config = config;
         _logger = logger;
     }
 
@@ -61,7 +65,9 @@ public class CoworkingBookingService : ICoworkingBookingService
             return new PaymentAttempt(false, result.StatusDetail, result.Message, reservation, rejected);
         }
 
-        if (!await _payments.MarkApprovedAsync(reservation.Id, result.ProviderPaymentId, result.StatusDetail, card, now))
+        var fee = await CalculateFeeAsync(reservation.OrganizationId, payment.Amount);
+
+        if (!await _payments.MarkApprovedAsync(reservation.Id, result.ProviderPaymentId, result.StatusDetail, card, now, fee))
             throw new InvalidOperationException("La reserva ya está pagada.");
 
         await ConfirmPaidReservationAsync(reservation);
@@ -127,6 +133,20 @@ public class CoworkingBookingService : ICoworkingBookingService
 
         var (expired, refunded) = await ReloadAsync(reservationId, payment.OrganizationId);
         await _notifier.LapsedAsync(expired, refunded!);
+    }
+
+    private async Task<FeeSplit> CalculateFeeAsync(int organizationId, decimal amount)
+    {
+        var configured = decimal.TryParse(_config["Payments:DefaultCommissionPercent"],
+            System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            && PlatformFee.IsValidPercent(parsed)
+            ? parsed
+            : PlatformFee.DefaultPercent;
+
+        var org = await _orgs.GetByIdAsync(organizationId);
+        var percent = PlatformFee.Resolve(org, configured);
+
+        return PlatformFee.Split(amount, PlatformFee.IsValidPercent(percent) ? percent : configured);
     }
 
     private async Task<(Reservation Reservation, Payment? Payment)> ReloadAsync(int reservationId, int organizationId)

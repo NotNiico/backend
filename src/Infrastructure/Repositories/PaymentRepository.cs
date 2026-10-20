@@ -20,7 +20,8 @@ public class PaymentRepository : IPaymentRepository
 
     private const string SelectColumns = @"
         SELECT Id, OrganizationId, ReservationId, Amount, Currency, Status, Provider, ProviderPaymentId,
-               StatusDetail, CardBrand, CardLast4, PaidAt, AttemptCount, CreatedAt, UpdatedAt, RefundedAt
+               StatusDetail, CardBrand, CardLast4, PaidAt, AttemptCount, CommissionPercent, CommissionAmount,
+               CreatedAt, UpdatedAt, RefundedAt
         FROM Payments";
 
     public async Task<int> CreateAsync(Payment payment)
@@ -62,7 +63,7 @@ public class PaymentRepository : IPaymentRepository
         return rows.ToDictionary(p => p.ReservationId);
     }
 
-    public async Task<bool> MarkApprovedAsync(int reservationId, string? providerPaymentId, string? statusDetail, CardInput? card, DateTime paidAt)
+    public async Task<bool> MarkApprovedAsync(int reservationId, string? providerPaymentId, string? statusDetail, CardInput? card, DateTime paidAt, FeeSplit fee)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(@"
@@ -73,6 +74,8 @@ public class PaymentRepository : IPaymentRepository
                 CardBrand = COALESCE(@CardBrand, CardBrand),
                 CardLast4 = COALESCE(@CardLast4, CardLast4),
                 PaidAt = @PaidAt,
+                CommissionPercent = @CommissionPercent,
+                CommissionAmount = @CommissionAmount,
                 AttemptCount = AttemptCount + 1,
                 UpdatedAt = SYSUTCDATETIME()
             WHERE ReservationId = @ReservationId AND Status IN ('Pending', 'Rejected')",
@@ -83,7 +86,9 @@ public class PaymentRepository : IPaymentRepository
                 StatusDetail = statusDetail,
                 CardBrand = card?.Brand,
                 CardLast4 = card?.Last4,
-                PaidAt = paidAt
+                PaidAt = paidAt,
+                CommissionPercent = fee.Percent,
+                CommissionAmount = fee.Commission
             });
 
         return rows > 0;

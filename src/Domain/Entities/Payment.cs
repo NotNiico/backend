@@ -17,6 +17,8 @@ public class Payment
     public string? CardLast4 { get; set; }
     public DateTime? PaidAt { get; set; }
     public int AttemptCount { get; set; }
+    public decimal? CommissionPercent { get; set; }
+    public decimal? CommissionAmount { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? RefundedAt { get; set; }

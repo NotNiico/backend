@@ -24,7 +24,7 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<Organization>(@"
             SELECT Id, Name, Type, CreatedAt, IsActive, CoworkingPublicEnabled, CheckinEnabled,
-                   TimeZoneId, Address, Neighborhood, City, Latitude, Longitude, 0 AS UserCount
+                   TimeZoneId, Address, Neighborhood, City, Latitude, Longitude, CommissionPercent, 0 AS UserCount
             FROM Organizations
             WHERE Id = @Id",
             new { Id = id });
@@ -35,7 +35,7 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         return await conn.QueryAsync<Organization>(@"
             SELECT o.Id, o.Name, o.Type, o.CreatedAt, o.IsActive, o.CoworkingPublicEnabled, o.CheckinEnabled,
-                   o.TimeZoneId, o.Address, o.Neighborhood, o.City, o.Latitude, o.Longitude,
+                   o.TimeZoneId, o.Address, o.Neighborhood, o.City, o.Latitude, o.Longitude, o.CommissionPercent,
                    (SELECT COUNT(*) FROM Users u WHERE u.OrganizationId = o.Id AND u.IsActive = 1) AS UserCount
             FROM Organizations o
             ORDER BY o.CreatedAt DESC");
