@@ -46,15 +46,15 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
             INSERT INTO Organizations (Name, Type, IsActive, CoworkingPublicEnabled, CheckinEnabled, TimeZoneId,
-                                       Address, Neighborhood, City, Latitude, Longitude)
+                                       Address, Neighborhood, City, Latitude, Longitude, CommissionPercent)
             OUTPUT INSERTED.Id
             VALUES (@Name, @Type, 1, @CoworkingPublicEnabled, @CheckinEnabled, @TimeZoneId,
-                    @Address, @Neighborhood, @City, @Latitude, @Longitude)",
+                    @Address, @Neighborhood, @City, @Latitude, @Longitude, @CommissionPercent)",
             new
             {
                 dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled,
                 TimeZoneId = dto.TimeZoneId ?? AppTimeZone.DefaultId,
-                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude
+                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, dto.CommissionPercent
             });
     }
 
@@ -66,12 +66,12 @@ public class OrganizationRepository : IOrganizationRepository
             SET Name = @Name, Type = @Type, CoworkingPublicEnabled = @CoworkingPublicEnabled,
                 CheckinEnabled = @CheckinEnabled, TimeZoneId = @TimeZoneId,
                 Address = @Address, Neighborhood = @Neighborhood, City = @City,
-                Latitude = @Latitude, Longitude = @Longitude
+                Latitude = @Latitude, Longitude = @Longitude, CommissionPercent = @CommissionPercent
             WHERE Id = @Id",
             new
             {
                 dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled, dto.TimeZoneId,
-                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, Id = id
+                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, dto.CommissionPercent, Id = id
             });
         return rows > 0;
     }

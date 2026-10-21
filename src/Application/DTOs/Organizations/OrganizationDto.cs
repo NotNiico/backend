@@ -16,6 +16,7 @@ public class OrganizationDto
     public string? City { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    public decimal? CommissionPercent { get; set; }
     public DateTime CreatedAt { get; set; }
     public int UserCount { get; set; }
 
@@ -33,6 +34,7 @@ public class OrganizationDto
         City = o.City,
         Latitude = o.Latitude,
         Longitude = o.Longitude,
+        CommissionPercent = o.CommissionPercent,
         CreatedAt = o.CreatedAt,
         UserCount = o.UserCount
     };
