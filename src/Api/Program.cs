@@ -20,6 +20,8 @@ using Infrastructure.TypeHandlers;
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<ReservationType>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<BookingMode>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PaymentStatus>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerAccount>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerEntryKind>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());
@@ -48,6 +50,7 @@ builder.Services.AddScoped<IUserTokenRepository, UserTokenRepository>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 builder.Services.AddScoped<ISpaceImageRepository, SpaceImageRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<ILedgerRepository, LedgerRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();

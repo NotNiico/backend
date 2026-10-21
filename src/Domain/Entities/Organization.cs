@@ -15,6 +15,7 @@ public class Organization
     public string? City { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    public decimal? CommissionPercent { get; set; }
     public int UserCount { get; set; }
 
     public ICollection<User> Users { get; set; } = new List<User>();

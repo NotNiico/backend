@@ -5,6 +5,8 @@ using Application.Payments;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Infrastructure.Payments;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 public class CoworkingBookingService : ICoworkingBookingService
@@ -18,6 +20,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     private readonly IPaymentGateway _gateway;
     private readonly IReservationNotifier _notifier;
     private readonly TimeProvider _clock;
+    private readonly IConfiguration _config;
     private readonly ILogger<CoworkingBookingService> _logger;
 
     public CoworkingBookingService(
@@ -30,6 +33,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         IPaymentGateway gateway,
         IReservationNotifier notifier,
         TimeProvider clock,
+        IConfiguration config,
         ILogger<CoworkingBookingService> logger)
     {
         _reservations = reservations;
@@ -41,6 +45,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         _gateway = gateway;
         _notifier = notifier;
         _clock = clock;
+        _config = config;
         _logger = logger;
     }
 
@@ -61,7 +66,11 @@ public class CoworkingBookingService : ICoworkingBookingService
             return new PaymentAttempt(false, result.StatusDetail, result.Message, reservation, rejected);
         }
 
-        if (!await _payments.MarkApprovedAsync(reservation.Id, result.ProviderPaymentId, result.StatusDetail, card, now))
+        var fee = await CalculateFeeAsync(reservation.OrganizationId, payment.Amount);
+
+        var entries = LedgerPostings.ForSale(payment, fee, now);
+
+        if (!await _payments.MarkApprovedAsync(reservation.Id, result.ProviderPaymentId, result.StatusDetail, card, now, fee, entries))
             throw new InvalidOperationException("La reserva ya está pagada.");
 
         await ConfirmPaidReservationAsync(reservation);
@@ -129,6 +138,15 @@ public class CoworkingBookingService : ICoworkingBookingService
         await _notifier.LapsedAsync(expired, refunded!);
     }
 
+    private async Task<FeeSplit> CalculateFeeAsync(int organizationId, decimal amount)
+    {
+        var configured = CommissionSettings.DefaultPercent(_config);
+        var org = await _orgs.GetByIdAsync(organizationId);
+        var percent = PlatformFee.Resolve(org, configured);
+
+        return PlatformFee.Split(amount, PlatformFee.IsValidPercent(percent) ? percent : configured);
+    }
+
     private async Task<(Reservation Reservation, Payment? Payment)> ReloadAsync(int reservationId, int organizationId)
     {
         var reservation = (await _reservations.GetByIdAsync(reservationId, organizationId))!;
@@ -138,6 +156,9 @@ public class CoworkingBookingService : ICoworkingBookingService
 
     private async Task<bool> RefundAsync(Payment payment)
     {
+        var now = _clock.UtcNow();
+        var entries = LedgerPostings.ForRefund(payment, now);
+
         if (!await _gateway.RefundAsync(payment.ProviderPaymentId))
         {
             _logger.LogWarning("El gateway no pudo reembolsar el pago {PaymentId} de la reserva {ReservationId}.",
@@ -145,7 +166,7 @@ public class CoworkingBookingService : ICoworkingBookingService
             return false;
         }
 
-        return await _payments.MarkRefundedAsync(payment.ReservationId, _clock.UtcNow());
+        return await _payments.MarkRefundedAsync(payment.ReservationId, now, entries);
     }
 
     private static void EnsurePayable(Reservation reservation, Payment payment, DateTime now)
