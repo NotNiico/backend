@@ -5,6 +5,7 @@ using Application.Payments;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Infrastructure.Payments;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -139,12 +140,7 @@ public class CoworkingBookingService : ICoworkingBookingService
 
     private async Task<FeeSplit> CalculateFeeAsync(int organizationId, decimal amount)
     {
-        var configured = decimal.TryParse(_config["Payments:DefaultCommissionPercent"],
-            System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
-            && PlatformFee.IsValidPercent(parsed)
-            ? parsed
-            : PlatformFee.DefaultPercent;
-
+        var configured = CommissionSettings.DefaultPercent(_config);
         var org = await _orgs.GetByIdAsync(organizationId);
         var percent = PlatformFee.Resolve(org, configured);
 
