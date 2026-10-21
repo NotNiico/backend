@@ -3,12 +3,15 @@ namespace Api.Controllers;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
+using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Infrastructure.Payments;
 
 [ApiController]
 [Route("api/admin")]
@@ -19,17 +22,48 @@ public class AdminController : ControllerBase
     private readonly IUserRepository _userRepo;
     private readonly IEmailService _emailService;
     private readonly IGeocoder _geocoder;
+    private readonly ILedgerRepository _ledgerRepo;
+    private readonly IConfiguration _config;
+    private readonly TimeProvider _clock;
 
     public AdminController(
         IOrganizationRepository orgRepo,
         IUserRepository userRepo,
         IEmailService emailService,
-        IGeocoder geocoder)
+        IGeocoder geocoder,
+        ILedgerRepository ledgerRepo,
+        IConfiguration config,
+        TimeProvider clock)
     {
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
         _geocoder = geocoder;
+        _ledgerRepo = ledgerRepo;
+        _config = config;
+        _clock = clock;
+    }
+
+    [HttpGet("earnings")]
+    public async Task<IActionResult> GetEarnings([FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    {
+        DateTime start, end;
+        if (from is null && to is null)
+        {
+            (start, end) = EarningsPeriod.CurrentMonth(AppTimeZone.Resolve(AppTimeZone.DefaultId), _clock.UtcNow());
+        }
+        else if (from is DateTime f && to is DateTime t)
+        {
+            if (EarningsPeriod.Validate(f, t) is string error) return BadRequest(new { message = error });
+            (start, end) = (f, t);
+        }
+        else
+        {
+            return BadRequest(new { message = "Indicá 'from' y 'to' juntos, o ninguno para el mes en curso." });
+        }
+
+        var rows = await _ledgerRepo.GetPlatformSummaryAsync(start, end);
+        return Ok(PlatformEarningsDto.Build(rows, start, end, CommissionSettings.DefaultPercent(_config)));
     }
 
     [HttpGet("organizations")]
