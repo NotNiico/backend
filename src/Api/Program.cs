@@ -50,6 +50,7 @@ builder.Services.AddScoped<IUserTokenRepository, UserTokenRepository>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 builder.Services.AddScoped<ISpaceImageRepository, SpaceImageRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<ILedgerRepository, LedgerRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
