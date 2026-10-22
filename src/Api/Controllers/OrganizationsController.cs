@@ -1,11 +1,14 @@
 namespace Api.Controllers;
 
+using System.Security.Claims;
 using System.Text;
 using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
+using Application.DTOs.Payouts;
 using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
@@ -20,6 +23,7 @@ public class OrganizationsController : ControllerBase
 {
     private readonly IOrganizationRepository _orgRepo;
     private readonly ILedgerRepository _ledgerRepo;
+    private readonly IPayoutAccountService _payoutAccounts;
     private readonly IGeocoder _geocoder;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
@@ -27,12 +31,14 @@ public class OrganizationsController : ControllerBase
     public OrganizationsController(
         IOrganizationRepository orgRepo,
         ILedgerRepository ledgerRepo,
+        IPayoutAccountService payoutAccounts,
         IGeocoder geocoder,
         IConfiguration config,
         TimeProvider clock)
     {
         _orgRepo = orgRepo;
         _ledgerRepo = ledgerRepo;
+        _payoutAccounts = payoutAccounts;
         _geocoder = geocoder;
         _config = config;
         _clock = clock;
@@ -106,6 +112,29 @@ public class OrganizationsController : ControllerBase
 
         var month = AppTimeZone.ToLocal(period.From, zone);
         return File(bytes, "text/csv; charset=utf-8", $"ingresos-{month:yyyy-MM}.csv");
+    }
+
+    [HttpGet("me/payout-account")]
+    public async Task<IActionResult> GetMyPayoutAccount()
+    {
+        var account = await _payoutAccounts.GetActiveAsync(User.GetOrganizationId());
+        return Ok(new PayoutAccountResponse { Account = account });
+    }
+
+    [HttpPut("me/payout-account")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public async Task<IActionResult> UpdateMyPayoutAccount([FromBody] UpdatePayoutAccountDto dto)
+    {
+        try
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var account = await _payoutAccounts.ReplaceAsync(User.GetOrganizationId(), userId, dto);
+            return Ok(new PayoutAccountResponse { Account = account });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     private (DateTime From, DateTime To)? ResolvePeriod(DateTime? from, DateTime? to, TimeZoneInfo zone)
