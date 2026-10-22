@@ -172,4 +172,22 @@ public class EmailService : IEmailService
                 EmailTemplates.ReservationBlock(details),
             ],
             ("Ver solicitudes", panelLink)));
+
+    public Task SendPayoutAccountChangedAsync(string to, string fullName, PayoutAccountChangeDetails details) =>
+        SendAsync(to, "Se cambió la cuenta para liquidaciones", EmailTemplates.Render("Cuenta para liquidaciones actualizada",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"<strong>{EmailTemplates.Encode(details.ChangedByName)}</strong> cambió la cuenta donde " +
+                    $"<strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> recibe las liquidaciones de coworking, " +
+                    $"el {EmailTemplates.Encode(details.ChangedAtText)}."),
+                EmailTemplates.Paragraph(
+                    $"Cuenta nueva: <strong>{EmailTemplates.Encode(details.MaskedNumber)}</strong><br>" +
+                    $"{EmailTemplates.Encode(details.Institution)}<br>" +
+                    $"Titular: {EmailTemplates.Encode(details.HolderName)}"),
+                EmailTemplates.Paragraph(
+                    "Las próximas liquidaciones se van a transferir a esta cuenta. Si nadie de tu organización hizo este " +
+                    "cambio, revisá la cuenta y cambiá tu contraseña cuanto antes."),
+            ],
+            ("Ver la cuenta", details.Link)));
 }
