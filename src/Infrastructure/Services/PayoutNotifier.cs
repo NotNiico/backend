@@ -42,6 +42,22 @@ public class PayoutNotifier : IPayoutNotifier
             _email.SendPayoutAccountChangedAsync(admin.Email, admin.FullName, details));
     }
 
+    public async Task PayoutSentAsync(Organization organization, Payout payout, PayoutAccount account, string periodText)
+    {
+        var details = new PayoutEmailDetails(
+            OrganizationName: organization.Name,
+            PeriodText: periodText,
+            AmountText: $"${payout.Amount.ToString("N0", Culture)}",
+            MaskedNumber: BankAccountRules.Mask(account.AccountNumber),
+            Institution: BankAccountRules.InstitutionName(account.AccountNumber),
+            HolderName: account.HolderName,
+            TransferId: payout.TransferId,
+            Link: $"{PanelBaseUrl}/ingresos");
+
+        await ForEachAdministratorAsync(organization.Id, "liquidación", admin =>
+            _email.SendPayoutSentAsync(admin.Email, admin.FullName, details));
+    }
+
     private async Task ForEachAdministratorAsync(int organizationId, string what, Func<User, Task> send)
     {
         IEnumerable<User> admins;

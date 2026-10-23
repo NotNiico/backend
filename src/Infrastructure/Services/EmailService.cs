@@ -190,4 +190,23 @@ public class EmailService : IEmailService
                     "cambio, revisá la cuenta y cambiá tu contraseña cuanto antes."),
             ],
             ("Ver la cuenta", details.Link)));
+
+    public Task SendPayoutSentAsync(string to, string fullName, PayoutEmailDetails details) =>
+        SendAsync(to, $"Te transferimos {details.AmountText}", EmailTemplates.Render("Liquidación transferida",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"Transferimos <strong>{EmailTemplates.Encode(details.AmountText)}</strong> a " +
+                    $"<strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> por las reservas coworking " +
+                    $"{EmailTemplates.Encode(details.PeriodText)}, con la comisión de Optimeet ya descontada."),
+                EmailTemplates.Paragraph(
+                    $"Cuenta de destino: <strong>{EmailTemplates.Encode(details.MaskedNumber)}</strong><br>" +
+                    $"{EmailTemplates.Encode(details.Institution)}<br>" +
+                    $"Titular: {EmailTemplates.Encode(details.HolderName)}<br>" +
+                    $"Nº de transferencia: {EmailTemplates.Encode(details.TransferId)}"),
+                EmailTemplates.Paragraph(
+                    "Las reservas que todavía se pueden reembolsar quedan para la próxima liquidación. " +
+                    "El detalle de cada cobro está en Ingresos."),
+            ],
+            ("Ver ingresos", details.Link)));
 }
