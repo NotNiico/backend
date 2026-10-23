@@ -1,5 +1,6 @@
 namespace Api.Controllers;
 
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,7 @@ public class AdminController : ControllerBase
     private readonly IEmailService _emailService;
     private readonly IGeocoder _geocoder;
     private readonly ILedgerRepository _ledgerRepo;
+    private readonly IPayoutService _payouts;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -32,9 +34,11 @@ public class AdminController : ControllerBase
         IEmailService emailService,
         IGeocoder geocoder,
         ILedgerRepository ledgerRepo,
+        IPayoutService payouts,
         IConfiguration config,
         TimeProvider clock)
     {
+        _payouts = payouts;
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
@@ -42,6 +46,21 @@ public class AdminController : ControllerBase
         _ledgerRepo = ledgerRepo;
         _config = config;
         _clock = clock;
+    }
+
+    [HttpPost("organizations/{id}/payouts")]
+    public async Task<IActionResult> PayOutNow(int id)
+    {
+        try
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var payout = await _payouts.PayOutNowAsync(id, userId);
+            return StatusCode(StatusCodes.Status201Created, payout);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpGet("earnings")]
