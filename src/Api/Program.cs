@@ -74,6 +74,7 @@ builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 });
 
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
+builder.Services.AddHostedService<Api.BackgroundServices.MonthlyPayoutService>();
 
 // Almacenamiento de imágenes en {contentRoot}/wwwroot/uploads
 var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");

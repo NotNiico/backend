@@ -6,12 +6,16 @@ using Application.DTOs.Payouts;
 using Application.Earnings;
 using Application.Interfaces;
 using Application.Payments;
+using Application.Payouts;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 public class PayoutService : IPayoutService
 {
+    public const string MissingAccountNotice = "MissingAccount";
+
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-AR");
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> Locks = new();
 
@@ -21,6 +25,7 @@ public class PayoutService : IPayoutService
     private readonly ILedgerRepository _ledger;
     private readonly IPayoutNotifier _notifier;
     private readonly TimeProvider _clock;
+    private readonly ILogger<PayoutService> _logger;
 
     public PayoutService(
         IOrganizationRepository orgs,
@@ -28,7 +33,8 @@ public class PayoutService : IPayoutService
         IPayoutRepository payouts,
         ILedgerRepository ledger,
         IPayoutNotifier notifier,
-        TimeProvider clock)
+        TimeProvider clock,
+        ILogger<PayoutService> logger)
     {
         _orgs = orgs;
         _accounts = accounts;
@@ -36,22 +42,21 @@ public class PayoutService : IPayoutService
         _ledger = ledger;
         _notifier = notifier;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<PayoutDto> PayOutNowAsync(int organizationId, int requestedByUserId)
     {
-        var gate = Locks.GetOrAdd(organizationId, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        try
-        {
-            var org = await _orgs.GetByIdAsync(organizationId)
-                ?? throw new InvalidOperationException("Organización no encontrada.");
+        var org = await _orgs.GetByIdAsync(organizationId)
+            ?? throw new InvalidOperationException("Organización no encontrada.");
 
+        return await WithLockAsync(organizationId, async () =>
+        {
             var account = await _accounts.GetActiveAsync(organizationId)
                 ?? throw new InvalidOperationException("La organización todavía no cargó la cuenta para liquidaciones.");
 
             var now = _clock.UtcNow();
-            var available = await AvailableAsync(organizationId, now);
+            var available = await AvailableAsync(organizationId);
             if (available <= 0)
                 throw new InvalidOperationException("La organización no tiene saldo disponible para liquidar.");
 
@@ -59,33 +64,99 @@ public class PayoutService : IPayoutService
             var periodStart = last?.PeriodEnd ?? org.CreatedAt;
             if (periodStart >= now) periodStart = now.AddSeconds(-1);
 
-            var zone = AppTimeZone.Resolve(org.TimeZoneId);
-            var localNow = AppTimeZone.ToLocal(now, zone);
-            var payout = new Payout
-            {
-                OrganizationId = organizationId,
-                PayoutAccountId = account.Id,
-                Kind = PayoutKind.Manual,
-                PeriodStart = periodStart,
-                PeriodEnd = now,
-                Amount = available,
-                TransferId = OperationId.New(now, OperationId.TransferPrefix),
-                CreatedAt = now,
-                CreatedByUserId = requestedByUserId,
-            };
-
+            var localNow = AppTimeZone.ToLocal(now, AppTimeZone.Resolve(org.TimeZoneId));
             var periodText = $"hasta el {localNow.ToString("d 'de' MMMM 'de' yyyy", Culture)}";
-            await _payouts.CreateWithEntryAsync(payout, $"Liquidación anticipada {periodText}");
-            await _notifier.PayoutSentAsync(org, payout, account, periodText);
+
+            var payout = await CreateAsync(org, account, PayoutKind.Manual, periodStart, now, available,
+                requestedByUserId, $"Liquidación anticipada {periodText}", periodText);
 
             return PayoutDto.From(payout, account);
+        });
+    }
+
+    public async Task RunMonthlyAsync()
+    {
+        var organizations = (await _orgs.GetAllAsync()).Where(o => o.IsActive).ToList();
+
+        foreach (var org in organizations)
+        {
+            try
+            {
+                await RunMonthlyForAsync(org);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Falló la liquidación mensual de la organización {OrganizationId}.", org.Id);
+            }
+        }
+    }
+
+    public async Task<decimal> AvailableAsync(int organizationId) =>
+        EarningsBalance.Compute(await _ledger.GetBalanceRowsAsync(organizationId), _clock.UtcNow()).Available;
+
+    private async Task RunMonthlyForAsync(Organization org)
+    {
+        var period = PayoutSchedule.LatestDuePeriod(AppTimeZone.Resolve(org.TimeZoneId), _clock.UtcNow());
+        if (await _payouts.HasMonthlyAsync(org.Id, period.To)) return;
+
+        await WithLockAsync(org.Id, async () =>
+        {
+            if (await _payouts.HasMonthlyAsync(org.Id, period.To)) return 0;
+
+            var available = await AvailableAsync(org.Id);
+            if (available <= 0) return 0;
+
+            var account = await _accounts.GetActiveAsync(org.Id);
+            if (account is null)
+            {
+                if (await _payouts.TryRecordNoticeAsync(org.Id, period.To, MissingAccountNotice))
+                    await _notifier.AccountMissingAsync(org, available);
+                return 0;
+            }
+
+            var monthText = PayoutSchedule.MonthLabel(period.LocalMonthStart);
+            await CreateAsync(org, account, PayoutKind.Monthly, period.From, period.To, available,
+                null, $"Liquidación de {monthText}", $"de {monthText}");
+
+            _logger.LogInformation("Liquidación mensual de {Amount} a la organización {OrganizationId}.", available, org.Id);
+            return 0;
+        });
+    }
+
+    private async Task<Payout> CreateAsync(
+        Organization org, PayoutAccount account, PayoutKind kind, DateTime periodStart, DateTime periodEnd,
+        decimal amount, int? requestedByUserId, string description, string periodText)
+    {
+        var now = _clock.UtcNow();
+        var payout = new Payout
+        {
+            OrganizationId = org.Id,
+            PayoutAccountId = account.Id,
+            Kind = kind,
+            PeriodStart = periodStart,
+            PeriodEnd = periodEnd,
+            Amount = amount,
+            TransferId = OperationId.New(now, OperationId.TransferPrefix),
+            CreatedAt = now,
+            CreatedByUserId = requestedByUserId,
+        };
+
+        await _payouts.CreateWithEntryAsync(payout, description);
+        await _notifier.PayoutSentAsync(org, payout, account, periodText);
+        return payout;
+    }
+
+    private static async Task<T> WithLockAsync<T>(int organizationId, Func<Task<T>> action)
+    {
+        var gate = Locks.GetOrAdd(organizationId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            return await action();
         }
         finally
         {
             gate.Release();
         }
     }
-
-    private async Task<decimal> AvailableAsync(int organizationId, DateTime now) =>
-        EarningsBalance.Compute(await _ledger.GetBalanceRowsAsync(organizationId), now).Available;
 }
