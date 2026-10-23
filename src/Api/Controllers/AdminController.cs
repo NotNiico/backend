@@ -82,7 +82,11 @@ public class AdminController : ControllerBase
         }
 
         var rows = await _ledgerRepo.GetPlatformSummaryAsync(start, end);
-        return Ok(PlatformEarningsDto.Build(rows, start, end, CommissionSettings.DefaultPercent(_config)));
+        var available = new Dictionary<int, decimal>();
+        foreach (var row in rows)
+            available[row.OrganizationId] = await _payouts.AvailableAsync(row.OrganizationId);
+
+        return Ok(PlatformEarningsDto.Build(rows, start, end, CommissionSettings.DefaultPercent(_config), available));
     }
 
     [HttpGet("organizations")]

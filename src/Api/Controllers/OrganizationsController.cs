@@ -13,6 +13,7 @@ using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Payments;
+using Application.Payouts;
 using Application.Time;
 using Infrastructure.Payments;
 
@@ -89,6 +90,12 @@ public class OrganizationsController : ControllerBase
             CommissionPercent = PlatformFee.Resolve(org, CommissionSettings.DefaultPercent(_config)),
             Summary = EarningsSummary.From(movements),
             Balance = EarningsBalanceDto.From(balance),
+            PayoutAccount = await _payoutAccounts.GetActiveAsync(orgId),
+            NextPayout = new NextPayoutDto
+            {
+                Date = PayoutSchedule.NextCutoffUtc(zone, now),
+                EstimatedAmount = Math.Max(0, balance.Available),
+            },
             Movements = movements,
         });
     }

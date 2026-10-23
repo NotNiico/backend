@@ -1,5 +1,6 @@
 namespace Application.DTOs.Earnings;
 
+using Application.DTOs.Payouts;
 using Application.Earnings;
 
 public class EarningsDto
@@ -9,7 +10,15 @@ public class EarningsDto
     public decimal CommissionPercent { get; set; }
     public EarningsSummary Summary { get; set; } = null!;
     public EarningsBalanceDto Balance { get; set; } = null!;
+    public PayoutAccountDto? PayoutAccount { get; set; }
+    public NextPayoutDto NextPayout { get; set; } = null!;
     public IReadOnlyList<EarningsMovement> Movements { get; set; } = [];
+}
+
+public class NextPayoutDto
+{
+    public DateTime Date { get; set; }
+    public decimal EstimatedAmount { get; set; }
 }
 
 public class EarningsBalanceDto
