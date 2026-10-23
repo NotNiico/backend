@@ -74,6 +74,60 @@ public class LedgerPostingsTests
         Assert.Throws<InvalidOperationException>(() => LedgerPostings.ForRefund(Payment(10000m), At));
     }
 
+    private static Payout Payout(int id = 9, decimal amount = 17000m) => new()
+    {
+        Id = id,
+        OrganizationId = 3,
+        PayoutAccountId = 4,
+        Kind = PayoutKind.Manual,
+        Amount = amount,
+        Currency = "ARS",
+        TransferId = "TRF-20261022-ABC234",
+        CreatedAt = At,
+    };
+
+    [Fact]
+    public void A_payout_debits_the_organization_and_links_the_payout()
+    {
+        var entry = LedgerPostings.ForPayout(Payout(), "Liquidación de octubre de 2026");
+
+        Assert.Equal(LedgerAccount.Organization, entry.Account);
+        Assert.Equal(LedgerEntryKind.Payout, entry.Kind);
+        Assert.Equal(-17000m, entry.Amount);
+        Assert.Equal(9, entry.PayoutId);
+        Assert.Null(entry.PaymentId);
+        Assert.Null(entry.ReservationId);
+        Assert.Equal(3, entry.OrganizationId);
+        Assert.Equal(At, entry.OccurredAt);
+        Assert.Equal("Liquidación de octubre de 2026", entry.Description);
+    }
+
+    [Fact]
+    public void A_payout_brings_the_balance_it_paid_out_to_zero()
+    {
+        var payment = Payment(20000m);
+        var sale = LedgerPostings.ForSale(payment, PlatformFee.Split(20000m, 15m), At);
+        var net = sale.Single(e => e.Account == LedgerAccount.Organization).Amount;
+
+        var payout = LedgerPostings.ForPayout(Payout(amount: net), "Liquidación");
+
+        Assert.Equal(0m, sale.Where(e => e.Account == LedgerAccount.Organization).Sum(e => e.Amount) + payout.Amount);
+    }
+
+    [Fact]
+    public void A_payout_that_was_not_saved_yet_is_rejected()
+    {
+        Assert.Throws<InvalidOperationException>(() => LedgerPostings.ForPayout(Payout(id: 0), "Liquidación"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-100)]
+    public void A_payout_for_zero_or_less_is_rejected(decimal amount)
+    {
+        Assert.Throws<InvalidOperationException>(() => LedgerPostings.ForPayout(Payout(amount: amount), "Liquidación"));
+    }
+
     [Fact]
     public void Entries_carry_the_payment_reservation_organization_and_date()
     {
