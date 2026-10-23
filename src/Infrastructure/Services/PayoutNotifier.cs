@@ -58,6 +58,15 @@ public class PayoutNotifier : IPayoutNotifier
             _email.SendPayoutSentAsync(admin.Email, admin.FullName, details));
     }
 
+    public async Task AccountMissingAsync(Organization organization, decimal available)
+    {
+        var amountText = $"${available.ToString("N0", Culture)}";
+        var link = $"{PanelBaseUrl}/mi-organizacion";
+
+        await ForEachAdministratorAsync(organization.Id, "cuenta para liquidaciones faltante", admin =>
+            _email.SendPayoutAccountMissingAsync(admin.Email, admin.FullName, organization.Name, amountText, link));
+    }
+
     private async Task ForEachAdministratorAsync(int organizationId, string what, Func<User, Task> send)
     {
         IEnumerable<User> admins;

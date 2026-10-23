@@ -209,4 +209,18 @@ public class EmailService : IEmailService
                     "El detalle de cada cobro está en Ingresos."),
             ],
             ("Ver ingresos", details.Link)));
+
+    public Task SendPayoutAccountMissingAsync(string to, string fullName, string organizationName, string amountText, string link) =>
+        SendAsync(to, "Falta la cuenta para liquidaciones", EmailTemplates.Render("Tenés saldo para liquidar",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"<strong>{EmailTemplates.Encode(organizationName)}</strong> tiene " +
+                    $"<strong>{EmailTemplates.Encode(amountText)}</strong> disponibles por reservas coworking, " +
+                    "pero todavía no cargó la cuenta donde transferirlos."),
+                EmailTemplates.Paragraph(
+                    "Cargá el CBU o CVU en Mi organización. El saldo queda guardado y se transfiere en la próxima " +
+                    "liquidación, el primer día del mes."),
+            ],
+            ("Cargar la cuenta", link)));
 }
