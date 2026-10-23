@@ -94,4 +94,25 @@ public class PayoutRepository : IPayoutRepository
             ) THEN 1 ELSE 0 END AS bit)",
             new { OrgId = organizationId, PeriodEnd = periodEnd });
     }
+
+    public async Task<bool> TryRecordNoticeAsync(int organizationId, DateTime periodEnd, string kind)
+    {
+        using var conn = CreateConnection();
+        try
+        {
+            var rows = await conn.ExecuteAsync(@"
+                INSERT INTO PayoutNotices (OrganizationId, PeriodEnd, Kind)
+                SELECT @OrgId, @PeriodEnd, @Kind
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM PayoutNotices
+                    WHERE OrganizationId = @OrgId AND PeriodEnd = @PeriodEnd AND Kind = @Kind)",
+                new { OrgId = organizationId, PeriodEnd = periodEnd, Kind = kind });
+
+            return rows > 0;
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            return false;
+        }
+    }
 }
