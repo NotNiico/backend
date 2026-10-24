@@ -34,17 +34,19 @@ public class DashboardRepository : IDashboardRepository
         var dayStart = AppTimeZone.ToUtc(localDay, timeZone);
         var dayEnd = AppTimeZone.ToUtc(localDay.AddDays(1), timeZone);
 
-        const string sql = @"
+        const string sql = $@"
             SELECT
                 COUNT(*) AS Total,
-                SUM(CASE WHEN Status = 'Confirmed' THEN 1 ELSE 0 END) AS Confirmed,
-                SUM(CASE WHEN Status = 'Pending'   THEN 1 ELSE 0 END) AS Pending,
-                SUM(CASE WHEN Status = 'Cancelled' THEN 1 ELSE 0 END) AS Cancelled,
-                SUM(CASE WHEN Status = 'Rejected'  THEN 1 ELSE 0 END) AS Rejected
-            FROM Reservations
-            WHERE OrganizationId = @OrgId
-              AND StartTime >= @DayStart
-              AND StartTime <  @DayEnd;
+                SUM(CASE WHEN r.Status = 'Confirmed' THEN 1 ELSE 0 END) AS Confirmed,
+                SUM(CASE WHEN r.Status = 'Pending'   THEN 1 ELSE 0 END) AS Pending,
+                SUM(CASE WHEN r.Status = 'Cancelled' THEN 1 ELSE 0 END) AS Cancelled,
+                SUM(CASE WHEN r.Status = 'Rejected'  THEN 1 ELSE 0 END) AS Rejected
+            FROM Reservations r
+            LEFT JOIN Payments p ON p.ReservationId = r.Id
+            WHERE r.OrganizationId = @OrgId
+              AND r.StartTime >= @DayStart
+              AND r.StartTime <  @DayEnd
+              AND {PaymentSql.PaidOrInternal};
 
             SELECT COUNT(*)
             FROM Approvals
@@ -83,7 +85,9 @@ public class DashboardRepository : IDashboardRepository
                 CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
                 CASE WHEN r.Type = 'Resource' THEN res.BookingMode END AS BookingMode,
                 u.FullName AS UserFullName,
-                a.Id AS ApprovalId
+                a.Id AS ApprovalId,
+                CAST(CASE WHEN EXISTS (SELECT 1 FROM Payments p WHERE p.ReservationId = r.Id)
+                     THEN 1 ELSE 0 END AS bit) AS IsCoworking
             FROM Reservations r
             INNER JOIN Users u ON r.UserId = u.Id
             LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
