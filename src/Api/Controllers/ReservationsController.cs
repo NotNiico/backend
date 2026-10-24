@@ -49,14 +49,14 @@ public class ReservationsController : ControllerBase
 
     private bool IsAdmin() => User.IsInRole("Administrador");
 
-    private ReservationWithPaymentDto ToDto(Reservation r) => new()
+    private static ReservationWithPaymentDto ToDto(Reservation r) => new()
     {
         Id = r.Id,
         UserId = r.UserId,
         UserFullName = r.User?.FullName,
         UserEmail = r.User?.Email,
         IsCoworking = r.Payment is not null,
-        Payment = r.Payment is not null && IsAdmin() ? ReservationPaymentDto.From(r.Payment) : null,
+        Payment = r.Payment is null ? null : ReservationPaymentDto.From(r.Payment),
         Type = r.Type,
         TargetId = r.TargetId,
         TargetName = r.TargetName,
