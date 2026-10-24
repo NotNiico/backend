@@ -20,7 +20,7 @@ public class ReservationRepository : IReservationRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    private const string SelectWithUserAndTarget = @"
+    private const string SelectWithUserAndTarget = $@"
         SELECT
             r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
             r.StartTime, r.EndTime, r.Purpose, r.Status, r.HoldUntil, r.CreatedAt,
@@ -29,19 +29,22 @@ public class ReservationRepository : IReservationRepository
                  THEN 1 ELSE 0 END AS bit) AS HasCheckin,
             u.Id, u.OrganizationId, u.Email, u.FullName,
             a.Id, a.Status, a.Comments, a.DecidedAt,
-            ap.Id, ap.FullName
+            ap.Id, ap.FullName,
+            {PaymentSql.Columns}
         FROM Reservations r
         INNER JOIN Users u ON r.UserId = u.Id
         LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
         LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id
         LEFT JOIN Approvals a ON a.ReservationId = r.Id
-        LEFT JOIN Users ap ON a.ApproverId = ap.Id";
+        LEFT JOIN Users ap ON a.ApproverId = ap.Id
+        LEFT JOIN Payments p ON p.ReservationId = r.Id";
 
-    private const string SplitOn = "Id,Id,Id";
+    private const string SplitOn = "Id,Id,Id,Id";
 
-    private static Reservation Map(Reservation r, User u, Approval? approval, User? approver)
+    private static Reservation Map(Reservation r, User u, Approval? approval, User? approver, Payment? payment)
     {
         r.User = u;
+        r.Payment = payment;
         if (approval != null)
         {
             approval.Approver = approver;
@@ -53,7 +56,7 @@ public class ReservationRepository : IReservationRepository
     public async Task<Reservation?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
+        var rows = await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.Id = @Id AND r.OrganizationId = @OrgId",
             Map,
             new { Id = id, OrgId = organizationId },
@@ -65,7 +68,7 @@ public class ReservationRepository : IReservationRepository
     public async Task<IEnumerable<Reservation>> GetAllByOrganizationAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
+        return await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
             Map,
             new { OrgId = organizationId },
@@ -75,7 +78,7 @@ public class ReservationRepository : IReservationRepository
     public async Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
+        return await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.UserId = @UserId AND r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
             Map,
             new { UserId = userId, OrgId = organizationId },
@@ -85,7 +88,7 @@ public class ReservationRepository : IReservationRepository
     public async Task<IEnumerable<Reservation>> GetAllByUserIdAsync(int userId)
     {
         using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
+        return await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.UserId = @UserId ORDER BY r.StartTime DESC, r.Id",
             Map,
             new { UserId = userId },
@@ -95,7 +98,7 @@ public class ReservationRepository : IReservationRepository
     public async Task<Reservation?> GetByIdForUserAsync(int id, int userId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(
+        var rows = await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(
             $"{SelectWithUserAndTarget} WHERE r.Id = @Id AND r.UserId = @UserId",
             Map,
             new { Id = id, UserId = userId },
@@ -106,11 +109,11 @@ public class ReservationRepository : IReservationRepository
 
     public async Task<PagedResult<Reservation>> GetFilteredAsync(
         int organizationId, int? userId, string[]? statuses, DateTime? from, DateTime? to, ReservationType? type,
-        string? search, ReservationListType? listType, DateTime utcNow, int page, int pageSize, ReservationSort? sort = null)
+        string? search, ReservationListType? listType, ReservationOrigin? origin, DateTime utcNow, int page, int pageSize, ReservationSort? sort = null)
     {
         const string live = "r.Status IN ('Pending', 'Confirmed') AND r.EndTime > @Now";
 
-        var where = "WHERE r.OrganizationId = @OrgId";
+        var where = $"WHERE r.OrganizationId = @OrgId AND {PaymentSql.PaidOrInternal}{PaymentSql.ForOrigin(origin)}";
 
         if (userId.HasValue)        where += " AND r.UserId = @UserId";
         if (statuses is { Length: > 0 }) where += " AND r.Status IN @Statuses";
@@ -121,6 +124,7 @@ public class ReservationRepository : IReservationRepository
         if (listType == ReservationListType.History)  where += $" AND NOT ({live})";
         if (!string.IsNullOrWhiteSpace(search))
             where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
+                OR u.Email {SqlLike.Insensitive} @Search
                 OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search)";
 
         var orderBy = sort is not null
@@ -147,13 +151,14 @@ public class ReservationRepository : IReservationRepository
             FROM Reservations r
             INNER JOIN Users u ON r.UserId = u.Id
             LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
-            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id {where}";
+            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id
+            LEFT JOIN Payments p ON p.ReservationId = r.Id {where}";
         var dataSql  = $"{SelectWithUserAndTarget} {where} {orderBy} " +
                        "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
         using var conn = CreateConnection();
         var total = await conn.ExecuteScalarAsync<int>(countSql, p);
-        var items = (await conn.QueryAsync<Reservation, User, Approval, User, Reservation>(dataSql, Map, p, splitOn: SplitOn)).ToList();
+        var items = (await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(dataSql, Map, p, splitOn: SplitOn)).ToList();
 
         return new PagedResult<Reservation>
         {

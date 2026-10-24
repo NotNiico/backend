@@ -49,11 +49,14 @@ public class ReservationsController : ControllerBase
 
     private bool IsAdmin() => User.IsInRole("Administrador");
 
-    private static ReservationDto ToDto(Reservation r) => new()
+    private ReservationWithPaymentDto ToDto(Reservation r) => new()
     {
         Id = r.Id,
         UserId = r.UserId,
         UserFullName = r.User?.FullName,
+        UserEmail = r.User?.Email,
+        IsCoworking = r.Payment is not null,
+        Payment = r.Payment is not null && IsAdmin() ? ReservationPaymentDto.From(r.Payment) : null,
         Type = r.Type,
         TargetId = r.TargetId,
         TargetName = r.TargetName,
@@ -77,6 +80,7 @@ public class ReservationsController : ControllerBase
         [FromQuery] ReservationType? type,
         [FromQuery] string? search,
         [FromQuery] ReservationListType? listType,
+        [FromQuery] ReservationOrigin? origin,
         [FromQuery] ReservationSortField? sortBy,
         [FromQuery] SortDirection? sortDir,
         [FromQuery] int page = 1,
@@ -92,7 +96,7 @@ public class ReservationsController : ControllerBase
         var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
 
         var result = await _reservationRepo.GetFilteredAsync(
-            orgId, userId, statuses, from, to, type, search, listType, _clock.UtcNow(), page, pageSize, sort);
+            orgId, userId, statuses, from, to, type, search, listType, origin, _clock.UtcNow(), page, pageSize, sort);
         return Ok(new
         {
             result.Page,
