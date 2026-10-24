@@ -13,6 +13,9 @@ public class ApprovalDto
     public DateTime? DecidedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? RequesterName { get; set; }
+    public string? RequesterEmail { get; set; }
+    public bool IsCoworking { get; set; }
+    public ReservationPaymentDto? Payment { get; set; }
     public ReservationType ReservationType { get; set; }
     public string? TargetName { get; set; }
     public DateTime StartTime { get; set; }

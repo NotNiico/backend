@@ -41,6 +41,8 @@ public class CoworkingReservationDto : ReservationDto
         Id = r.Id,
         UserId = r.UserId,
         UserFullName = r.User?.FullName,
+        UserEmail = r.User?.Email,
+        IsCoworking = payment is not null,
         Type = r.Type,
         TargetId = r.TargetId,
         TargetName = r.TargetName,

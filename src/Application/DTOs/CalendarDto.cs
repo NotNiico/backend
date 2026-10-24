@@ -22,4 +22,5 @@ public class CalendarReservationDto
     public int? Quantity { get; set; }
     public string? Purpose { get; set; }
     public int? ApprovalId { get; set; }
+    public bool IsCoworking { get; set; }
 }
