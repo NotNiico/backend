@@ -15,6 +15,7 @@ public class EarningsMovement
     public string? CustomerName { get; set; }
     public string? CustomerEmail { get; set; }
     public string? OperationId { get; set; }
+    public string? PayoutAccount { get; set; }
     public decimal Gross { get; set; }
     public decimal Commission { get; set; }
     public decimal Net { get; set; }

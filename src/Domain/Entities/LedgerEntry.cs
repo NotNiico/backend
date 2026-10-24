@@ -8,6 +8,7 @@ public class LedgerEntry
     public int OrganizationId { get; set; }
     public int? PaymentId { get; set; }
     public int? ReservationId { get; set; }
+    public int? PayoutId { get; set; }
     public LedgerAccount Account { get; set; }
     public LedgerEntryKind Kind { get; set; }
     public decimal Amount { get; set; }

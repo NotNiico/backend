@@ -14,7 +14,8 @@ public class PlatformEarningsDto
     public IReadOnlyList<PlatformOrganizationEarningsDto> Organizations { get; set; } = [];
 
     public static PlatformEarningsDto Build(
-        IReadOnlyList<PlatformEarningsRow> rows, DateTime from, DateTime to, decimal defaultPercent) => new()
+        IReadOnlyList<PlatformEarningsRow> rows, DateTime from, DateTime to, decimal defaultPercent,
+        IReadOnlyDictionary<int, decimal> available) => new()
     {
         From = from,
         To = to,
@@ -35,6 +36,8 @@ public class PlatformEarningsDto
             Commission = r.Commission,
             CommissionAllTime = r.CommissionAllTime,
             OrganizationBalance = r.OrganizationBalance,
+            Available = available.GetValueOrDefault(r.OrganizationId),
+            HasPayoutAccount = r.HasPayoutAccount,
         }).ToList(),
     };
 }
@@ -51,4 +54,6 @@ public class PlatformOrganizationEarningsDto
     public decimal Commission { get; set; }
     public decimal CommissionAllTime { get; set; }
     public decimal OrganizationBalance { get; set; }
+    public decimal Available { get; set; }
+    public bool HasPayoutAccount { get; set; }
 }

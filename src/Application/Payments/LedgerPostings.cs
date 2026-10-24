@@ -27,6 +27,24 @@ public static class LedgerPostings
         ];
     }
 
+    public static LedgerEntry ForPayout(Payout payout, string description)
+    {
+        if (payout.Id <= 0) throw new InvalidOperationException("La liquidación tiene que estar guardada antes de su asiento.");
+        if (payout.Amount <= 0) throw new InvalidOperationException("Una liquidación tiene que ser por un monto positivo.");
+
+        return new LedgerEntry
+        {
+            OrganizationId = payout.OrganizationId,
+            PayoutId = payout.Id,
+            Account = LedgerAccount.Organization,
+            Kind = LedgerEntryKind.Payout,
+            Amount = -payout.Amount,
+            Currency = payout.Currency,
+            Description = description,
+            OccurredAt = payout.CreatedAt,
+        };
+    }
+
     private static LedgerEntry Entry(
         Payment payment, LedgerAccount account, LedgerEntryKind kind, decimal amount, string description, DateTime occurredAt) => new()
     {

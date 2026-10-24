@@ -172,4 +172,55 @@ public class EmailService : IEmailService
                 EmailTemplates.ReservationBlock(details),
             ],
             ("Ver solicitudes", panelLink)));
+
+    public Task SendPayoutAccountChangedAsync(string to, string fullName, PayoutAccountChangeDetails details) =>
+        SendAsync(to, "Se cambió la cuenta para liquidaciones", EmailTemplates.Render("Cuenta para liquidaciones actualizada",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"<strong>{EmailTemplates.Encode(details.ChangedByName)}</strong> cambió la cuenta donde " +
+                    $"<strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> recibe las liquidaciones de coworking, " +
+                    $"el {EmailTemplates.Encode(details.ChangedAtText)}."),
+                EmailTemplates.Paragraph(
+                    $"Cuenta nueva: <strong>{EmailTemplates.Encode(details.MaskedNumber)}</strong><br>" +
+                    $"{EmailTemplates.Encode(details.Institution)}<br>" +
+                    $"Titular: {EmailTemplates.Encode(details.HolderName)}"),
+                EmailTemplates.Paragraph(
+                    "Las próximas liquidaciones se van a transferir a esta cuenta. Si nadie de tu organización hizo este " +
+                    "cambio, revisá la cuenta y cambiá tu contraseña cuanto antes."),
+            ],
+            ("Ver la cuenta", details.Link)));
+
+    public Task SendPayoutSentAsync(string to, string fullName, PayoutEmailDetails details) =>
+        SendAsync(to, $"Te transferimos {details.AmountText}", EmailTemplates.Render("Liquidación transferida",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"Transferimos <strong>{EmailTemplates.Encode(details.AmountText)}</strong> a " +
+                    $"<strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> por las reservas coworking " +
+                    $"{EmailTemplates.Encode(details.PeriodText)}, con la comisión de Optimeet ya descontada."),
+                EmailTemplates.Paragraph(
+                    $"Cuenta de destino: <strong>{EmailTemplates.Encode(details.MaskedNumber)}</strong><br>" +
+                    $"{EmailTemplates.Encode(details.Institution)}<br>" +
+                    $"Titular: {EmailTemplates.Encode(details.HolderName)}<br>" +
+                    $"Nº de transferencia: {EmailTemplates.Encode(details.TransferId)}"),
+                EmailTemplates.Paragraph(
+                    "Las reservas que todavía se pueden reembolsar quedan para la próxima liquidación. " +
+                    "El detalle de cada cobro está en Ingresos."),
+            ],
+            ("Ver ingresos", details.Link)));
+
+    public Task SendPayoutAccountMissingAsync(string to, string fullName, string organizationName, string amountText, string link) =>
+        SendAsync(to, "Falta la cuenta para liquidaciones", EmailTemplates.Render("Tenés saldo para liquidar",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"<strong>{EmailTemplates.Encode(organizationName)}</strong> tiene " +
+                    $"<strong>{EmailTemplates.Encode(amountText)}</strong> disponibles por reservas coworking, " +
+                    "pero todavía no cargó la cuenta donde transferirlos."),
+                EmailTemplates.Paragraph(
+                    "Cargá el CBU o CVU en Mi organización. El saldo queda guardado y se transfiere en la próxima " +
+                    "liquidación, el primer día del mes."),
+            ],
+            ("Cargar la cuenta", link)));
 }

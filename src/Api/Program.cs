@@ -22,6 +22,7 @@ SqlMapper.AddTypeHandler(new EnumStringTypeHandler<BookingMode>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PaymentStatus>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerAccount>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerEntryKind>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PayoutKind>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());
@@ -51,6 +52,8 @@ builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 builder.Services.AddScoped<ISpaceImageRepository, SpaceImageRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ILedgerRepository, LedgerRepository>();
+builder.Services.AddScoped<IPayoutAccountRepository, PayoutAccountRepository>();
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
@@ -58,6 +61,9 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPaymentGateway, SimulatedPaymentGateway>();
 builder.Services.AddScoped<IReservationNotifier, ReservationNotifier>();
+builder.Services.AddScoped<IPayoutNotifier, PayoutNotifier>();
+builder.Services.AddScoped<IPayoutAccountService, PayoutAccountService>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
 builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 {
@@ -68,6 +74,7 @@ builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 });
 
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
+builder.Services.AddHostedService<Api.BackgroundServices.MonthlyPayoutService>();
 
 // Almacenamiento de imágenes en {contentRoot}/wwwroot/uploads
 var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
