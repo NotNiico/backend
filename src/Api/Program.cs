@@ -54,6 +54,7 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ILedgerRepository, LedgerRepository>();
 builder.Services.AddScoped<IPayoutAccountRepository, PayoutAccountRepository>();
 builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
