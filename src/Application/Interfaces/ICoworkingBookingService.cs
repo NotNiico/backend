@@ -9,5 +9,6 @@ public interface ICoworkingBookingService
     Task ApproveAsync(Approval approval, int approverId, string? comments);
     Task RejectAsync(Approval approval, int approverId, string? comments);
     Task<CancellationOutcome> CancelAsync(Reservation reservation);
+    Task<CancellationOutcome> CancelByOrganizationAsync(Reservation reservation);
     Task ExpireUnansweredAsync(int reservationId);
 }

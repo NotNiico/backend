@@ -69,6 +69,13 @@ public class ReservationNotifier : IReservationNotifier
             await _email.SendReservationCancelledAsync(reservation.User.Email, reservation.User.FullName, details, refunded);
         });
 
+    public Task CancelledByOrganizationAsync(Reservation reservation, Payment payment) =>
+        SendSafelyAsync("reserva cancelada por la empresa", reservation, async () =>
+        {
+            var details = await DetailsAsync(reservation, payment);
+            await _email.SendReservationCancelledByOrganizationAsync(reservation.User.Email, reservation.User.FullName, details);
+        });
+
     public Task LapsedAsync(Reservation reservation, Payment payment) =>
         SendSafelyAsync("solicitud vencida", reservation, async () =>
         {
