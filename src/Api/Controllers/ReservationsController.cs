@@ -22,6 +22,7 @@ public class ReservationsController : ControllerBase
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly ICoworkingBookingService _coworking;
     private readonly TimeProvider _clock;
 
     public ReservationsController(
@@ -31,6 +32,7 @@ public class ReservationsController : ControllerBase
         IApprovalRepository approvalRepo,
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
+        ICoworkingBookingService coworking,
         TimeProvider clock)
     {
         _reservationRepo = reservationRepo;
@@ -39,6 +41,7 @@ public class ReservationsController : ControllerBase
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
+        _coworking = coworking;
         _clock = clock;
     }
 
@@ -287,6 +290,22 @@ public class ReservationsController : ControllerBase
 
         if (reservation.EndTime <= _clock.UtcNow())
             return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
+
+        if (reservation.Status is "Cancelled" or "Rejected" or "Expired")
+            return BadRequest(new { message = "La reserva ya está cancelada, rechazada o vencida." });
+
+        if (reservation.Payment is not null)
+        {
+            try
+            {
+                var outcome = await _coworking.CancelByOrganizationAsync(reservation);
+                return Ok(new { message = "Reserva cancelada.", refunded = outcome.Refunded, refundedAmount = outcome.RefundedAmount });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
 
         await _reservationRepo.DeleteAsync(id, orgId);
         return Ok(new { message = "Reserva cancelada." });
