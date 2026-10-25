@@ -14,6 +14,7 @@ public interface IEmailService
     Task SendPaymentReceivedAwaitingApprovalAsync(string to, string fullName, ReservationEmailDetails details);
     Task SendReservationRejectedAsync(string to, string fullName, ReservationEmailDetails details, string? comments);
     Task SendReservationCancelledAsync(string to, string fullName, ReservationEmailDetails details, bool refunded);
+    Task SendReservationCancelledByOrganizationAsync(string to, string fullName, ReservationEmailDetails details);
     Task SendApprovalLapsedAsync(string to, string fullName, ReservationEmailDetails details);
     Task SendNewRequestToAdminAsync(string to, string fullName, ReservationEmailDetails details, string requesterName, string panelLink);
     Task SendPayoutAccountChangedAsync(string to, string fullName, PayoutAccountChangeDetails details);
