@@ -154,6 +154,16 @@ public class EmailService : IEmailService
             ],
             ViewReservation(details)));
 
+    public Task SendReservationCancelledByOrganizationAsync(string to, string fullName, ReservationEmailDetails details) =>
+        SendAsync(to, "La empresa canceló tu reserva: te devolvemos el pago", EmailTemplates.Render("La empresa canceló tu reserva",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph($"{EmailTemplates.Encode(details.OrganizationName)} canceló tu reserva. Lamentamos el inconveniente."),
+                EmailTemplates.ReservationBlock(details, "Monto devuelto"),
+                EmailTemplates.Paragraph($"Te devolvemos {EmailTemplates.Encode(details.AmountText)}, el total de lo que pagaste. El reembolso ya quedó registrado."),
+            ],
+            ViewReservation(details)));
+
     public Task SendApprovalLapsedAsync(string to, string fullName, ReservationEmailDetails details) =>
         SendAsync(to, "La empresa no respondió: te devolvemos el pago", EmailTemplates.Render("Solicitud sin respuesta",
             [

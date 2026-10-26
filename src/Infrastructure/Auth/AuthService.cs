@@ -41,9 +41,12 @@ public class AuthService : IAuthService
         _clock = clock;
     }
 
-    private const string PanelClient = "panel";
-
-    private static readonly string[] PanelRoles = ["Administrador", "SuperAdmin"];
+    private static readonly Dictionary<string, string[]> ClientRoles = new()
+    {
+        ["panel"] = ["Administrador", "SuperAdmin"],
+        ["mobile"] = ["Administrador", "Empleado"],
+        ["coworking"] = ["EmpleadoExterno"],
+    };
 
     private static readonly string TimingHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
 
@@ -55,7 +58,7 @@ public class AuthService : IAuthService
         if (user == null || !user.IsActive || !passwordMatches)
             throw new Exception("Credenciales inválidas.");
 
-        if (dto.Client == PanelClient && !PanelRoles.Contains(user.Role.Name))
+        if (dto.Client is not null && ClientRoles.TryGetValue(dto.Client, out var allowed) && !allowed.Contains(user.Role.Name))
             throw new Exception("Credenciales inválidas.");
 
         return await BuildResponseAsync(user);

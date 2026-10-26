@@ -5,6 +5,7 @@ using Application.Interfaces;
 using Application.Sorting;
 using Dapper;
 using Domain.Entities;
+using Domain.Enums;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 
@@ -21,26 +22,29 @@ public class ApprovalRepository : IApprovalRepository
 
     // Incluye la reserva asociada (con su solicitante y el nombre del espacio/recurso)
     // para no tener que cruzar las aprobaciones con reservas desde el clientee.
-    private const string SelectWithApprover = @"
+    private const string SelectWithApprover = $@"
         SELECT a.Id, a.OrganizationId, a.ReservationId, a.ApproverId, a.Status, a.Comments, a.DecidedAt, a.CreatedAt,
                ap.Id, ap.FullName,
                r.Id, r.OrganizationId, r.UserId, r.Type, r.TargetId, r.Quantity,
                r.StartTime, r.EndTime, r.Purpose, r.Status, r.CreatedAt,
                CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END AS TargetName,
-               u.Id, u.FullName
+               u.Id, u.FullName, u.Email,
+               {PaymentSql.Columns}
         FROM Approvals a
         LEFT JOIN Users ap ON a.ApproverId = ap.Id
         INNER JOIN Reservations r ON a.ReservationId = r.Id
         INNER JOIN Users u ON r.UserId = u.Id
         LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
-        LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id";
+        LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id
+        LEFT JOIN Payments p ON p.ReservationId = r.Id";
 
-    private const string SplitOn = "Id,Id,Id";
+    private const string SplitOn = "Id,Id,Id,Id";
 
-    private static Approval Map(Approval a, User? approver, Reservation reservation, User requester)
+    private static Approval Map(Approval a, User? approver, Reservation reservation, User requester, Payment? payment)
     {
         a.Approver = approver;
         reservation.User = requester;
+        reservation.Payment = payment;
         a.Reservation = reservation;
         return a;
     }
@@ -48,7 +52,7 @@ public class ApprovalRepository : IApprovalRepository
     public async Task<Approval?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
+        var rows = await conn.QueryAsync<Approval, User, Reservation, User, Payment, Approval>(
             $"{SelectWithApprover} WHERE a.Id = @Id AND a.OrganizationId = @OrgId",
             Map,
             new { Id = id, OrgId = organizationId },
@@ -60,7 +64,7 @@ public class ApprovalRepository : IApprovalRepository
     public async Task<Approval?> GetByReservationIdAsync(int reservationId, int organizationId)
     {
         using var conn = CreateConnection();
-        var rows = await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
+        var rows = await conn.QueryAsync<Approval, User, Reservation, User, Payment, Approval>(
             $"{SelectWithApprover} WHERE a.ReservationId = @ReservationId AND a.OrganizationId = @OrgId",
             Map,
             new { ReservationId = reservationId, OrgId = organizationId },
@@ -69,13 +73,14 @@ public class ApprovalRepository : IApprovalRepository
         return rows.FirstOrDefault();
     }
 
-    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, string? search, int page, int pageSize, ReservationSort? sort = null)
+    public async Task<PagedResult<Approval>> GetAllByOrganizationAsync(int organizationId, string? status, string? search, ReservationOrigin? origin, int page, int pageSize, ReservationSort? sort = null)
     {
-        var where = "WHERE a.OrganizationId = @OrgId";
+        var where = $"WHERE a.OrganizationId = @OrgId{PaymentSql.ForOrigin(origin)}";
         if (!string.IsNullOrEmpty(status))
             where += " AND a.Status = @Status";
         if (!string.IsNullOrWhiteSpace(search))
             where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
+                OR u.Email {SqlLike.Insensitive} @Search
                 OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search
                 OR CAST(a.Id AS NVARCHAR(20)) LIKE @Search)";
 
@@ -95,9 +100,10 @@ public class ApprovalRepository : IApprovalRepository
             INNER JOIN Reservations r ON a.ReservationId = r.Id
             INNER JOIN Users u ON r.UserId = u.Id
             LEFT JOIN Spaces s ON r.Type = 'Space' AND r.TargetId = s.Id
-            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id {where}", p);
+            LEFT JOIN Resources res ON r.Type = 'Resource' AND r.TargetId = res.Id
+            LEFT JOIN Payments p ON p.ReservationId = r.Id {where}", p);
 
-        var items = (await conn.QueryAsync<Approval, User, Reservation, User, Approval>(
+        var items = (await conn.QueryAsync<Approval, User, Reservation, User, Payment, Approval>(
             $"{SelectWithApprover} {where} {(sort is null ? "ORDER BY a.CreatedAt DESC, a.Id" : ReservationSortSql.OrderBy(sort))} " +
             "OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
             Map, p, splitOn: SplitOn)).ToList();

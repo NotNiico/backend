@@ -8,5 +8,6 @@ public interface IReservationNotifier
     Task ApprovedAsync(Reservation reservation, Payment payment);
     Task RejectedAsync(Reservation reservation, Payment payment, string? comments);
     Task CancelledAsync(Reservation reservation, Payment payment, bool refunded);
+    Task CancelledByOrganizationAsync(Reservation reservation, Payment payment);
     Task LapsedAsync(Reservation reservation, Payment payment);
 }

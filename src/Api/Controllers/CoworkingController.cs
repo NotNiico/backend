@@ -202,6 +202,9 @@ public class CoworkingController : ControllerBase
     [HttpPost("reservations")]
     public async Task<IActionResult> CreateReservation([FromBody] CreateCoworkingReservationDto dto)
     {
+        if (!User.IsInRole("EmpleadoExterno"))
+            return Forbid();
+
         var now = _clock.UtcNow();
 
         if (dto.StartTime >= dto.EndTime)

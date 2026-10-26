@@ -6,6 +6,8 @@ using Api.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Application.DTOs;
+using Application.DTOs.Customers;
 using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
 using Application.DTOs.Payouts;
@@ -15,6 +17,7 @@ using Application.Interfaces;
 using Application.Payments;
 using Application.Payouts;
 using Application.Time;
+using Domain.Enums;
 using Infrastructure.Payments;
 
 [ApiController]
@@ -24,6 +27,8 @@ public class OrganizationsController : ControllerBase
 {
     private readonly IOrganizationRepository _orgRepo;
     private readonly ILedgerRepository _ledgerRepo;
+    private readonly ICustomerRepository _customers;
+    private readonly IReservationRepository _reservations;
     private readonly IPayoutAccountService _payoutAccounts;
     private readonly IGeocoder _geocoder;
     private readonly IConfiguration _config;
@@ -32,6 +37,8 @@ public class OrganizationsController : ControllerBase
     public OrganizationsController(
         IOrganizationRepository orgRepo,
         ILedgerRepository ledgerRepo,
+        ICustomerRepository customers,
+        IReservationRepository reservations,
         IPayoutAccountService payoutAccounts,
         IGeocoder geocoder,
         IConfiguration config,
@@ -39,6 +46,8 @@ public class OrganizationsController : ControllerBase
     {
         _orgRepo = orgRepo;
         _ledgerRepo = ledgerRepo;
+        _customers = customers;
+        _reservations = reservations;
         _payoutAccounts = payoutAccounts;
         _geocoder = geocoder;
         _config = config;
@@ -142,6 +151,51 @@ public class OrganizationsController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
+    }
+
+    [HttpGet("me/customers")]
+    public async Task<IActionResult> GetMyCustomers(
+        [FromQuery] string? search,
+        [FromQuery] CustomerSortField? sortBy,
+        [FromQuery] SortDirection? sortDir,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
+    {
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+        var result = await _customers.GetPagedAsync(
+            User.GetOrganizationId(), search,
+            sortBy ?? CustomerSortField.LastReservation, sortDir ?? SortDirection.Desc,
+            _clock.UtcNow(), page, pageSize);
+
+        return Ok(new
+        {
+            result.Page,
+            result.PageSize,
+            result.TotalCount,
+            result.TotalPages,
+            result.Items
+        });
+    }
+
+    [HttpGet("me/customers/{userId}")]
+    public async Task<IActionResult> GetMyCustomer(int userId)
+    {
+        var orgId = User.GetOrganizationId();
+        var now = _clock.UtcNow();
+
+        var customer = await _customers.GetByIdAsync(orgId, userId, now);
+        if (customer == null) return NotFound(new { message = "Cliente no encontrado." });
+
+        var reservations = await _reservations.GetFilteredAsync(
+            orgId, userId, null, null, null, null, null, null, ReservationOrigin.Coworking, now, 1, 100);
+
+        return Ok(new CustomerDetailDto
+        {
+            Customer = customer,
+            Reservations = reservations.Items.Select(ReservationWithPaymentDto.From).ToList()
+        });
     }
 
     private (DateTime From, DateTime To)? ResolvePeriod(DateTime? from, DateTime? to, TimeZoneInfo zone)

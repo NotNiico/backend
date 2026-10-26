@@ -19,7 +19,6 @@ public class ApprovalsController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
-    private readonly IPaymentRepository _paymentRepo;
     private readonly ICoworkingBookingService _coworking;
     private readonly TimeProvider _clock;
 
@@ -28,7 +27,6 @@ public class ApprovalsController : ControllerBase
         IReservationRepository reservationRepo,
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
-        IPaymentRepository paymentRepo,
         ICoworkingBookingService coworking,
         TimeProvider clock)
     {
@@ -36,13 +34,11 @@ public class ApprovalsController : ControllerBase
         _reservationRepo = reservationRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
-        _paymentRepo = paymentRepo;
         _coworking = coworking;
         _clock = clock;
     }
 
-    private async Task<bool> IsCoworkingAsync(Approval approval) =>
-        await _paymentRepo.GetByReservationIdAsync(approval.ReservationId) != null;
+    private static bool IsCoworking(Approval approval) => approval.Reservation?.Payment is not null;
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
@@ -63,6 +59,9 @@ public class ApprovalsController : ControllerBase
         DecidedAt = a.DecidedAt,
         CreatedAt = a.CreatedAt,
         RequesterName = a.Reservation?.User?.FullName,
+        RequesterEmail = a.Reservation?.User?.Email,
+        IsCoworking = IsCoworking(a),
+        Payment = a.Reservation?.Payment is { } payment ? ReservationPaymentDto.From(payment) : null,
         ReservationType = a.Reservation?.Type ?? default,
         TargetName = a.Reservation?.TargetName,
         StartTime = a.Reservation?.StartTime ?? default,
@@ -74,6 +73,7 @@ public class ApprovalsController : ControllerBase
     public async Task<IActionResult> GetAll(
         [FromQuery] string? status,
         [FromQuery] string? search,
+        [FromQuery] ReservationOrigin? origin,
         [FromQuery] ReservationSortField? sortBy,
         [FromQuery] SortDirection? sortDir,
         [FromQuery] int page = 1,
@@ -84,7 +84,7 @@ public class ApprovalsController : ControllerBase
 
         var orgId = GetOrganizationId();
         var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
-        var result = await _approvalRepo.GetAllByOrganizationAsync(orgId, status, search, page, pageSize, sort);
+        var result = await _approvalRepo.GetAllByOrganizationAsync(orgId, status, search, origin, page, pageSize, sort);
         return Ok(new
         {
             result.Page,
@@ -126,7 +126,7 @@ public class ApprovalsController : ControllerBase
         if (approval.Reservation?.Status != "Pending")
             return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
 
-        if (await IsCoworkingAsync(approval))
+        if (IsCoworking(approval))
         {
             await _coworking.ApproveAsync(approval, approverId, dto.Comments);
             return Ok(new { message = "Reserva aprobada." });
@@ -173,7 +173,7 @@ public class ApprovalsController : ControllerBase
         if (approval.Reservation?.Status != "Pending")
             return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
 
-        if (await IsCoworkingAsync(approval))
+        if (IsCoworking(approval))
         {
             await _coworking.RejectAsync(approval, approverId, dto.Comments);
             return Ok(new { message = "Reserva rechazada." });

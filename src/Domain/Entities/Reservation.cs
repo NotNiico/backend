@@ -22,4 +22,5 @@ public class Reservation
     public bool HasCheckin { get; set; }
     public Approval? Approval { get; set; }
     public Checkin? Checkin { get; set; }
+    public Payment? Payment { get; set; }
 }

@@ -124,6 +124,24 @@ public class CoworkingBookingService : ICoworkingBookingService
         return refunded ? new CancellationOutcome(true, payment!.Amount) : CancellationOutcome.WithoutRefund;
     }
 
+    public async Task<CancellationOutcome> CancelByOrganizationAsync(Reservation reservation)
+    {
+        var payment = await _payments.GetByReservationIdAsync(reservation.Id);
+
+        await _reservations.DeleteAsync(reservation.Id, reservation.OrganizationId);
+
+        if (payment is not { Status: PaymentStatus.Approved })
+            return CancellationOutcome.WithoutRefund;
+
+        if (!await RefundAsync(payment))
+            throw new InvalidOperationException("La reserva quedó cancelada, pero no se pudo devolver el pago.");
+
+        var (cancelled, refunded) = await ReloadAsync(reservation.Id, reservation.OrganizationId);
+        await _notifier.CancelledByOrganizationAsync(cancelled, refunded!);
+
+        return new CancellationOutcome(true, payment.Amount);
+    }
+
     public async Task ExpireUnansweredAsync(int reservationId)
     {
         var payment = await _payments.GetByReservationIdAsync(reservationId);
