@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Interfaces;
+using Application.Scheduling;
 using Application.Time;
 
 [ApiController]
@@ -79,11 +80,9 @@ public class CheckinsController : ControllerBase
         if (reservation == null || reservation.Status != "Confirmed")
             return BadRequest(new { message = "La reserva no está confirmada." });
 
-        if (_clock.UtcNow() < reservation.StartTime.AddMinutes(-15))
-            return BadRequest(new { message = "El check-in solo está disponible 15 minutos antes del inicio." });
-
-        if (_clock.UtcNow() > reservation.EndTime)
-            return BadRequest(new { message = "La reserva ya finalizó." });
+        var outsideWindow = ReservationWindow.ValidateCheckin(reservation.StartTime, reservation.EndTime, _clock.UtcNow());
+        if (outsideWindow != null)
+            return BadRequest(new { message = outsideWindow });
 
         var ok = await _checkinRepo.MarkCheckedInAsync(checkin.Id);
         if (!ok)

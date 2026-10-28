@@ -113,15 +113,13 @@ public class ReservationsController : ControllerBase
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.StartTime < _clock.UtcNow())
-            return BadRequest(new { message = "No se puede reservar en el pasado." });
+        var outsideWindow = ReservationWindow.ValidateAdvance(dto.StartTime, _clock.UtcNow());
+        if (outsideWindow != null)
+            return BadRequest(new { message = outsideWindow });
 
         var duration = dto.EndTime - dto.StartTime;
         if (duration.TotalMinutes < 15)
             return BadRequest(new { message = "La duración mínima de una reserva es 15 minutos." });
-
-        if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
-            return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
         var org = await _orgRepo.GetByIdAsync(orgId);
 

@@ -128,11 +128,9 @@ public class CoworkingController : ControllerBase
     [EnableRateLimiting(PublicCatalogPolicy)]
     public async Task<IActionResult> GetAvailability(int id, [FromQuery] DateTime from, [FromQuery] DateTime to)
     {
-        if (from >= to)
-            return BadRequest(new { message = "El parámetro 'from' debe ser anterior a 'to'." });
-
-        if ((to - from).TotalDays > 90)
-            return BadRequest(new { message = "El rango máximo permitido es de 90 días." });
+        var invalidRange = ReservationWindow.ValidateRange(from, to);
+        if (invalidRange != null)
+            return BadRequest(new { message = invalidRange });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(id);
         if (space == null)
@@ -210,11 +208,9 @@ public class CoworkingController : ControllerBase
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.StartTime < now)
-            return BadRequest(new { message = "No se puede reservar en el pasado." });
-
-        if ((dto.StartTime - now).TotalDays > 90)
-            return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
+        var outsideWindow = ReservationWindow.ValidateAdvance(dto.StartTime, now);
+        if (outsideWindow != null)
+            return BadRequest(new { message = outsideWindow });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(dto.SpaceId);
         if (space == null)
