@@ -56,6 +56,14 @@ public class UserRepository : IUserRepository
         return users.FirstOrDefault();
     }
 
+    public async Task<bool> AnyWithRoleAsync(int roleId)
+    {
+        using var conn = CreateConnection();
+        return await conn.ExecuteScalarAsync<bool>(
+            "SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM Users WHERE RoleId = @RoleId) THEN 1 ELSE 0 END AS BIT)",
+            new { RoleId = roleId });
+    }
+
     public async Task<PagedResult<User>> GetAllByOrganizationAsync(
         int organizationId, string? search, string? role, string? status, int page, int pageSize)
     {

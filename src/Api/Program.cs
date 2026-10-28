@@ -74,6 +74,7 @@ builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
         builder.Configuration["Geocoding:UserAgent"] ?? "Optimeet/1.0 (support@optimeet.com)");
 });
 
+builder.Services.AddHostedService<Api.BackgroundServices.SuperAdminBootstrapService>();
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
 builder.Services.AddHostedService<Api.BackgroundServices.MonthlyPayoutService>();
 

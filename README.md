@@ -133,6 +133,9 @@ La configuración no sensible vive en `src/Api/appsettings.json` (y `appsettings
 | `Email:ApiKey` | API key del proveedor de email (si aplica) | — | **Sí** |
 | `Frontend:BaseUrl` | URL base del panel web (links de activación y de reset de empleados y admins) | `http://localhost:5173` | No |
 | `Frontend:CoworkingBaseUrl` | URL base de la web pública de coworking (link de reset de los usuarios externos) | `http://localhost:5174` | No |
+| `SuperAdmin:Email` | Email del SuperAdmin que se crea al arrancar si no hay ninguno. Ver [SuperAdmin inicial](#superadmin-inicial). | `admin@tudominio.com` | No |
+| `SuperAdmin:Password` | Contraseña temporal de ese SuperAdmin (8 a 64 caracteres) | — | **Sí** |
+| `SuperAdmin:FullName` | Nombre del SuperAdmin (opcional, por defecto `Super Admin`) | `Equipo Optimeet` | No |
 
 ---
 
@@ -203,6 +206,21 @@ El valor de `appsettings.json` usa `Trusted_Connection=True` (autenticación de 
 ```powershell
 $env:ConnectionStrings__DefaultConnection = "Server=...;Database=BUSINESS_MANAGEMENT_DB;User Id=...;Password=...;TrustServerCertificate=True;"
 ```
+
+### SuperAdmin inicial
+
+En una base nueva no hay SuperAdmin, y sin él no se pueden dar de alta organizaciones. La API lo crea sola al arrancar si **no existe ningún usuario con rol SuperAdmin** y están configurados `SuperAdmin:Email` y `SuperAdmin:Password`:
+
+```powershell
+$env:SuperAdmin__Email = "<tu-email>"
+$env:SuperAdmin__Password = "<contraseña-temporal>"
+dotnet run --project src/Api
+```
+
+- Se crea **sin organización** y con contraseña temporal: el primer ingreso al panel obliga a cambiarla.
+- Es idempotente: si ya hay un SuperAdmin no hace nada, aunque las variables sigan cargadas. Igual conviene borrar `SuperAdmin__Password` después del primer arranque.
+- Si el email ya pertenece a otro usuario, no lo convierte en SuperAdmin: lo informa en el log y sigue.
+- Necesita que la tabla `Roles` tenga el rol `SuperAdmin` con `Id = 4` (`RoleType.SuperAdmin`).
 
 ---
 
