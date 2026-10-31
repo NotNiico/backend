@@ -18,4 +18,7 @@ public class CreateOrganizationDto : OrganizationLocationDto
 
     [MaxLength(64)]
     public string? TimeZoneId { get; set; }
+
+    [Range(0, 30)]
+    public decimal? CommissionPercent { get; set; }
 }

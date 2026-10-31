@@ -17,12 +17,12 @@ public class RefreshTokenRepository : IRefreshTokenRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    public async Task<RefreshToken?> GetByTokenAsync(string token)
+    public async Task<RefreshToken?> GetByHashAsync(string tokenHash)
     {
         using var conn = CreateConnection();
         return await conn.QuerySingleOrDefaultAsync<RefreshToken>(
-            "SELECT Id, UserId, Token, ExpiresAt, IsRevoked, CreatedAt FROM RefreshTokens WHERE Token = @Token",
-            new { Token = token });
+            "SELECT Id, UserId, Token AS TokenHash, ExpiresAt, IsRevoked, CreatedAt FROM RefreshTokens WHERE Token = @TokenHash",
+            new { TokenHash = tokenHash });
     }
 
     public async Task<int> CreateAsync(RefreshToken refreshToken)
@@ -31,15 +31,15 @@ public class RefreshTokenRepository : IRefreshTokenRepository
         return await conn.ExecuteScalarAsync<int>(@"
             INSERT INTO RefreshTokens (UserId, Token, ExpiresAt, IsRevoked)
             OUTPUT INSERTED.Id
-            VALUES (@UserId, @Token, @ExpiresAt, 0)", refreshToken);
+            VALUES (@UserId, @TokenHash, @ExpiresAt, 0)", refreshToken);
     }
 
-    public async Task<bool> RevokeAsync(string token)
+    public async Task<bool> RevokeAsync(string tokenHash)
     {
         using var conn = CreateConnection();
         var rows = await conn.ExecuteAsync(
-            "UPDATE RefreshTokens SET IsRevoked = 1 WHERE Token = @Token",
-            new { Token = token });
+            "UPDATE RefreshTokens SET IsRevoked = 1 WHERE Token = @TokenHash",
+            new { TokenHash = tokenHash });
         return rows > 0;
     }
 

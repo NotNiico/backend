@@ -24,7 +24,7 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<Organization>(@"
             SELECT Id, Name, Type, CreatedAt, IsActive, CoworkingPublicEnabled, CheckinEnabled,
-                   TimeZoneId, Address, Neighborhood, City, Latitude, Longitude, 0 AS UserCount
+                   TimeZoneId, Address, Neighborhood, City, Latitude, Longitude, CommissionPercent, 0 AS UserCount
             FROM Organizations
             WHERE Id = @Id",
             new { Id = id });
@@ -35,7 +35,7 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         return await conn.QueryAsync<Organization>(@"
             SELECT o.Id, o.Name, o.Type, o.CreatedAt, o.IsActive, o.CoworkingPublicEnabled, o.CheckinEnabled,
-                   o.TimeZoneId, o.Address, o.Neighborhood, o.City, o.Latitude, o.Longitude,
+                   o.TimeZoneId, o.Address, o.Neighborhood, o.City, o.Latitude, o.Longitude, o.CommissionPercent,
                    (SELECT COUNT(*) FROM Users u WHERE u.OrganizationId = o.Id AND u.IsActive = 1) AS UserCount
             FROM Organizations o
             ORDER BY o.CreatedAt DESC");
@@ -46,15 +46,15 @@ public class OrganizationRepository : IOrganizationRepository
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
             INSERT INTO Organizations (Name, Type, IsActive, CoworkingPublicEnabled, CheckinEnabled, TimeZoneId,
-                                       Address, Neighborhood, City, Latitude, Longitude)
+                                       Address, Neighborhood, City, Latitude, Longitude, CommissionPercent)
             OUTPUT INSERTED.Id
             VALUES (@Name, @Type, 1, @CoworkingPublicEnabled, @CheckinEnabled, @TimeZoneId,
-                    @Address, @Neighborhood, @City, @Latitude, @Longitude)",
+                    @Address, @Neighborhood, @City, @Latitude, @Longitude, @CommissionPercent)",
             new
             {
                 dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled,
                 TimeZoneId = dto.TimeZoneId ?? AppTimeZone.DefaultId,
-                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude
+                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, dto.CommissionPercent
             });
     }
 
@@ -66,12 +66,12 @@ public class OrganizationRepository : IOrganizationRepository
             SET Name = @Name, Type = @Type, CoworkingPublicEnabled = @CoworkingPublicEnabled,
                 CheckinEnabled = @CheckinEnabled, TimeZoneId = @TimeZoneId,
                 Address = @Address, Neighborhood = @Neighborhood, City = @City,
-                Latitude = @Latitude, Longitude = @Longitude
+                Latitude = @Latitude, Longitude = @Longitude, CommissionPercent = @CommissionPercent
             WHERE Id = @Id",
             new
             {
                 dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled, dto.TimeZoneId,
-                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, Id = id
+                dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, dto.CommissionPercent, Id = id
             });
         return rows > 0;
     }

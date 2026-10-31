@@ -1,14 +1,18 @@
 namespace Api.Controllers;
 
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
+using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
+using Infrastructure.Payments;
 
 [ApiController]
 [Route("api/admin")]
@@ -18,15 +22,71 @@ public class AdminController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly IUserRepository _userRepo;
     private readonly IEmailService _emailService;
+    private readonly IGeocoder _geocoder;
+    private readonly ILedgerRepository _ledgerRepo;
+    private readonly IPayoutService _payouts;
+    private readonly IConfiguration _config;
+    private readonly TimeProvider _clock;
 
     public AdminController(
         IOrganizationRepository orgRepo,
         IUserRepository userRepo,
-        IEmailService emailService)
+        IEmailService emailService,
+        IGeocoder geocoder,
+        ILedgerRepository ledgerRepo,
+        IPayoutService payouts,
+        IConfiguration config,
+        TimeProvider clock)
     {
+        _payouts = payouts;
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
+        _geocoder = geocoder;
+        _ledgerRepo = ledgerRepo;
+        _config = config;
+        _clock = clock;
+    }
+
+    [HttpPost("organizations/{id}/payouts")]
+    public async Task<IActionResult> PayOutNow(int id)
+    {
+        try
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var payout = await _payouts.PayOutNowAsync(id, userId);
+            return StatusCode(StatusCodes.Status201Created, payout);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpGet("earnings")]
+    public async Task<IActionResult> GetEarnings([FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    {
+        DateTime start, end;
+        if (from is null && to is null)
+        {
+            (start, end) = EarningsPeriod.CurrentMonth(AppTimeZone.Resolve(AppTimeZone.DefaultId), _clock.UtcNow());
+        }
+        else if (from is DateTime f && to is DateTime t)
+        {
+            if (EarningsPeriod.Validate(f, t) is string error) return BadRequest(new { message = error });
+            (start, end) = (f, t);
+        }
+        else
+        {
+            return BadRequest(new { message = "Indicá 'from' y 'to' juntos, o ninguno para el mes en curso." });
+        }
+
+        var rows = await _ledgerRepo.GetPlatformSummaryAsync(start, end);
+        var available = new Dictionary<int, decimal>();
+        foreach (var row in rows)
+            available[row.OrganizationId] = await _payouts.AvailableAsync(row.OrganizationId);
+
+        return Ok(PlatformEarningsDto.Build(rows, start, end, CommissionSettings.DefaultPercent(_config), available));
     }
 
     [HttpGet("organizations")]
@@ -42,11 +102,8 @@ public class AdminController : ControllerBase
         if (!string.IsNullOrWhiteSpace(dto.TimeZoneId) && !AppTimeZone.IsValidId(dto.TimeZoneId))
             return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
 
-        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
-            return BadRequest(new { message = invalid });
-
-        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, dto.Address, dto.City, dto.Latitude, dto.Longitude) is string unpublishable)
-            return BadRequest(new { message = unpublishable });
+        if (await LocationGeocoding.PrepareAsync(_geocoder, dto, dto.CoworkingPublicEnabled) is string locationError)
+            return BadRequest(new { message = locationError });
 
         var id = await _orgRepo.CreateAsync(dto);
         var org = await _orgRepo.GetByIdAsync(id);
@@ -71,14 +128,12 @@ public class AdminController : ControllerBase
         if (!AppTimeZone.IsValidId(dto.TimeZoneId))
             return BadRequest(new { message = $"La zona horaria '{dto.TimeZoneId}' no es válida." });
 
-        if (Coordinates.Validate(dto.Latitude, dto.Longitude) is string invalid)
-            return BadRequest(new { message = invalid });
-
-        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, dto.Address, dto.City, dto.Latitude, dto.Longitude) is string unpublishable)
-            return BadRequest(new { message = unpublishable });
+        if (await LocationGeocoding.PrepareAsync(_geocoder, dto, dto.CoworkingPublicEnabled) is string locationError)
+            return BadRequest(new { message = locationError });
 
         await _orgRepo.UpdateAsync(id, dto);
-        return Ok(new { message = "Organización actualizada." });
+        var updated = await _orgRepo.GetByIdAsync(id);
+        return Ok(OrganizationDto.From(updated!));
     }
 
     [HttpPut("organizations/{id}/deactivate")]

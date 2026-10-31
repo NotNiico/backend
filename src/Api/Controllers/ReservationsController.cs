@@ -22,6 +22,7 @@ public class ReservationsController : ControllerBase
     private readonly IApprovalRepository _approvalRepo;
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
+    private readonly ICoworkingBookingService _coworking;
     private readonly TimeProvider _clock;
 
     public ReservationsController(
@@ -31,6 +32,7 @@ public class ReservationsController : ControllerBase
         IApprovalRepository approvalRepo,
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
+        ICoworkingBookingService coworking,
         TimeProvider clock)
     {
         _reservationRepo = reservationRepo;
@@ -39,6 +41,7 @@ public class ReservationsController : ControllerBase
         _approvalRepo = approvalRepo;
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
+        _coworking = coworking;
         _clock = clock;
     }
 
@@ -49,25 +52,7 @@ public class ReservationsController : ControllerBase
 
     private bool IsAdmin() => User.IsInRole("Administrador");
 
-    private static ReservationDto ToDto(Reservation r) => new()
-    {
-        Id = r.Id,
-        UserId = r.UserId,
-        UserFullName = r.User?.FullName,
-        Type = r.Type,
-        TargetId = r.TargetId,
-        TargetName = r.TargetName,
-        Quantity = r.Quantity,
-        StartTime = r.StartTime,
-        EndTime = r.EndTime,
-        Purpose = r.Purpose,
-        Status = r.Status,
-        CreatedAt = r.CreatedAt,
-        HasCheckin = r.HasCheckin,
-        ApprovalComments = r.Approval?.Comments,
-        ApprovalDecidedAt = r.Approval?.DecidedAt,
-        ApproverName = r.Approval?.Approver?.FullName
-    };
+    private static ReservationWithPaymentDto ToDto(Reservation r) => ReservationWithPaymentDto.From(r);
 
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -77,6 +62,7 @@ public class ReservationsController : ControllerBase
         [FromQuery] ReservationType? type,
         [FromQuery] string? search,
         [FromQuery] ReservationListType? listType,
+        [FromQuery] ReservationOrigin? origin,
         [FromQuery] ReservationSortField? sortBy,
         [FromQuery] SortDirection? sortDir,
         [FromQuery] int page = 1,
@@ -92,7 +78,7 @@ public class ReservationsController : ControllerBase
         var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
 
         var result = await _reservationRepo.GetFilteredAsync(
-            orgId, userId, statuses, from, to, type, search, listType, _clock.UtcNow(), page, pageSize, sort);
+            orgId, userId, statuses, from, to, type, search, listType, origin, _clock.UtcNow(), page, pageSize, sort);
         return Ok(new
         {
             result.Page,
@@ -127,15 +113,13 @@ public class ReservationsController : ControllerBase
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.StartTime < _clock.UtcNow())
-            return BadRequest(new { message = "No se puede reservar en el pasado." });
+        var outsideWindow = ReservationWindow.ValidateAdvance(dto.StartTime, _clock.UtcNow());
+        if (outsideWindow != null)
+            return BadRequest(new { message = outsideWindow });
 
         var duration = dto.EndTime - dto.StartTime;
         if (duration.TotalMinutes < 15)
             return BadRequest(new { message = "La duración mínima de una reserva es 15 minutos." });
-
-        if ((dto.StartTime - _clock.UtcNow()).TotalDays > 90)
-            return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
 
         var org = await _orgRepo.GetByIdAsync(orgId);
 
@@ -283,6 +267,22 @@ public class ReservationsController : ControllerBase
 
         if (reservation.EndTime <= _clock.UtcNow())
             return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
+
+        if (reservation.Status is "Cancelled" or "Rejected" or "Expired")
+            return BadRequest(new { message = "La reserva ya está cancelada, rechazada o vencida." });
+
+        if (reservation.Payment is not null)
+        {
+            try
+            {
+                var outcome = await _coworking.CancelByOrganizationAsync(reservation);
+                return Ok(new { message = "Reserva cancelada.", refunded = outcome.Refunded, refundedAmount = outcome.RefundedAmount });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
 
         await _reservationRepo.DeleteAsync(id, orgId);
         return Ok(new { message = "Reserva cancelada." });

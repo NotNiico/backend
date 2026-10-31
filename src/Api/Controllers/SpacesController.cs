@@ -210,11 +210,9 @@ public class SpacesController : ControllerBase
     {
         var orgId = GetOrganizationId();
 
-        if (from >= to)
-            return BadRequest(new { message = "El parámetro 'from' debe ser anterior a 'to'." });
-
-        if ((to - from).TotalDays > 90)
-            return BadRequest(new { message = "El rango máximo permitido es de 90 días." });
+        var invalidRange = ReservationWindow.ValidateRange(from, to);
+        if (invalidRange != null)
+            return BadRequest(new { message = invalidRange });
 
         var space = await _spaceRepo.GetByIdAsync(id, orgId);
         if (space == null)

@@ -29,7 +29,6 @@ public class CoworkingController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly ICoworkingBookingService _booking;
     private readonly IFileStorage _storage;
-    private readonly IHostEnvironment _env;
     private readonly TimeProvider _clock;
 
     public CoworkingController(
@@ -39,7 +38,6 @@ public class CoworkingController : ControllerBase
         IOrganizationRepository orgRepo,
         ICoworkingBookingService booking,
         IFileStorage storage,
-        IHostEnvironment env,
         TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
@@ -48,7 +46,6 @@ public class CoworkingController : ControllerBase
         _orgRepo = orgRepo;
         _booking = booking;
         _storage = storage;
-        _env = env;
         _clock = clock;
     }
 
@@ -131,11 +128,9 @@ public class CoworkingController : ControllerBase
     [EnableRateLimiting(PublicCatalogPolicy)]
     public async Task<IActionResult> GetAvailability(int id, [FromQuery] DateTime from, [FromQuery] DateTime to)
     {
-        if (from >= to)
-            return BadRequest(new { message = "El parámetro 'from' debe ser anterior a 'to'." });
-
-        if ((to - from).TotalDays > 90)
-            return BadRequest(new { message = "El rango máximo permitido es de 90 días." });
+        var invalidRange = ReservationWindow.ValidateRange(from, to);
+        if (invalidRange != null)
+            return BadRequest(new { message = invalidRange });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(id);
         if (space == null)
@@ -185,9 +180,10 @@ public class CoworkingController : ControllerBase
     {
         var reservations = (await _reservationRepo.GetAllByUserIdAsync(GetUserId())).ToList();
         var payments = await _paymentRepo.GetByReservationIdsAsync(reservations.Select(r => r.Id));
+        var now = _clock.UtcNow();
 
         return Ok(reservations.Select(r =>
-            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id))));
+            CoworkingReservationDto.From(r, payments.GetValueOrDefault(r.Id), now)));
     }
 
     [HttpGet("reservations/{id}")]
@@ -198,22 +194,23 @@ public class CoworkingController : ControllerBase
             return NotFound(new { message = "Reserva no encontrada." });
 
         var payment = await _paymentRepo.GetByReservationIdAsync(id);
-        return Ok(CoworkingReservationDto.From(reservation, payment));
+        return Ok(CoworkingReservationDto.From(reservation, payment, _clock.UtcNow()));
     }
 
     [HttpPost("reservations")]
     public async Task<IActionResult> CreateReservation([FromBody] CreateCoworkingReservationDto dto)
     {
+        if (!User.IsInRole("EmpleadoExterno"))
+            return Forbid();
+
         var now = _clock.UtcNow();
 
         if (dto.StartTime >= dto.EndTime)
             return BadRequest(new { message = "La hora de inicio debe ser anterior a la de fin." });
 
-        if (dto.StartTime < now)
-            return BadRequest(new { message = "No se puede reservar en el pasado." });
-
-        if ((dto.StartTime - now).TotalDays > 90)
-            return BadRequest(new { message = "No se puede reservar con más de 90 días de anticipación." });
+        var outsideWindow = ReservationWindow.ValidateAdvance(dto.StartTime, now);
+        if (outsideWindow != null)
+            return BadRequest(new { message = outsideWindow });
 
         var space = await _spaceRepo.GetPublicCoworkingByIdAsync(dto.SpaceId);
         if (space == null)
@@ -260,24 +257,26 @@ public class CoworkingController : ControllerBase
         var created = await _reservationRepo.GetByIdAsync(id, space.OrganizationId);
         var payment = await _paymentRepo.GetByReservationIdAsync(id);
 
-        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment));
+        return CreatedAtAction(nameof(GetReservation), new { id }, CoworkingReservationDto.From(created!, payment, now));
     }
 
-    [HttpPost("reservations/{id}/dev-confirm")]
-    public async Task<IActionResult> DevConfirm(int id)
+    [HttpPost("reservations/{id}/pay")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public async Task<IActionResult> Pay(int id, [FromBody] PayReservationDto dto)
     {
-        if (!_env.IsDevelopment())
-            return NotFound();
-
         var reservation = await _reservationRepo.GetByIdForUserAsync(id, GetUserId());
         if (reservation == null)
             return NotFound(new { message = "Reserva no encontrada." });
 
         try
         {
-            var confirmed = await _booking.ConfirmPaymentAsync(id, null, "dev-confirm");
-            var payment = await _paymentRepo.GetByReservationIdAsync(id);
-            return Ok(CoworkingReservationDto.From(confirmed, payment));
+            var attempt = await _booking.PayAsync(reservation, dto.ToCard());
+
+            if (!attempt.Approved)
+                return StatusCode(StatusCodes.Status402PaymentRequired,
+                    new { message = attempt.Message, code = attempt.StatusDetail });
+
+            return Ok(CoworkingReservationDto.From(attempt.Reservation, attempt.Payment, _clock.UtcNow()));
         }
         catch (InvalidOperationException ex)
         {
@@ -299,7 +298,7 @@ public class CoworkingController : ControllerBase
         if (reservation.EndTime <= _clock.UtcNow())
             return BadRequest(new { message = "No se puede cancelar una reserva que ya terminó." });
 
-        await _reservationRepo.DeleteAsync(id, reservation.OrganizationId);
-        return Ok(new { message = "Reserva cancelada." });
+        var outcome = await _booking.CancelAsync(reservation);
+        return Ok(new { message = "Reserva cancelada.", refunded = outcome.Refunded, refundedAmount = outcome.RefundedAmount });
     }
 }

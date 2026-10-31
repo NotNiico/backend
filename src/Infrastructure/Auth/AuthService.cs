@@ -41,9 +41,12 @@ public class AuthService : IAuthService
         _clock = clock;
     }
 
-    private const string PanelClient = "panel";
-
-    private static readonly string[] PanelRoles = ["Administrador", "SuperAdmin"];
+    private static readonly Dictionary<string, string[]> ClientRoles = new()
+    {
+        ["panel"] = ["Administrador", "SuperAdmin"],
+        ["mobile"] = ["Administrador", "Empleado"],
+        ["coworking"] = ["EmpleadoExterno"],
+    };
 
     private static readonly string TimingHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
 
@@ -55,7 +58,7 @@ public class AuthService : IAuthService
         if (user == null || !user.IsActive || !passwordMatches)
             throw new Exception("Credenciales inválidas.");
 
-        if (dto.Client == PanelClient && !PanelRoles.Contains(user.Role.Name))
+        if (dto.Client is not null && ClientRoles.TryGetValue(dto.Client, out var allowed) && !allowed.Contains(user.Role.Name))
             throw new Exception("Credenciales inválidas.");
 
         return await BuildResponseAsync(user);
@@ -63,7 +66,8 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponseDto> RefreshAsync(string refreshToken)
     {
-        var stored = await _refreshTokenRepo.GetByTokenAsync(refreshToken);
+        var tokenHash = OneTimeToken.Hash(refreshToken);
+        var stored = await _refreshTokenRepo.GetByHashAsync(tokenHash);
 
         if (stored == null || stored.IsRevoked || stored.ExpiresAt < _clock.UtcNow())
             throw new Exception("Refresh token inválido o expirado.");
@@ -72,14 +76,14 @@ public class AuthService : IAuthService
         if (user == null || !user.IsActive)
             throw new Exception("Usuario no encontrado o inactivo.");
 
-        await _refreshTokenRepo.RevokeAsync(refreshToken);
+        await _refreshTokenRepo.RevokeAsync(tokenHash);
 
         return await BuildResponseAsync(user);
     }
 
     public async Task LogoutAsync(string refreshToken)
     {
-        await _refreshTokenRepo.RevokeAsync(refreshToken);
+        await _refreshTokenRepo.RevokeAsync(OneTimeToken.Hash(refreshToken));
     }
 
     public async Task<UserDto?> GetCurrentUserAsync(int userId)
@@ -262,7 +266,7 @@ public class AuthService : IAuthService
         await _refreshTokenRepo.CreateAsync(new RefreshToken
         {
             UserId = user.Id,
-            Token = rawToken,
+            TokenHash = OneTimeToken.Hash(rawToken),
             ExpiresAt = _clock.UtcNow().AddDays(expiryDays)
         });
 

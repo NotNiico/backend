@@ -7,6 +7,8 @@ public class ReservationDto
     public int Id { get; set; }
     public int UserId { get; set; }
     public string? UserFullName { get; set; }
+    public string? UserEmail { get; set; }
+    public bool IsCoworking { get; set; }
     public ReservationType Type { get; set; }
     public int TargetId { get; set; }
     public string? TargetName { get; set; }
