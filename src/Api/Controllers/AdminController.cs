@@ -9,6 +9,7 @@ using Application.DTOs.Organizations;
 using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
+using Application.Subscriptions;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -136,6 +137,11 @@ public class AdminController : ControllerBase
     {
         var org = await _orgRepo.GetByIdAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
+
+        var plan = (await _subscriptions.GetAsync(id)).Plan;
+        if (PlanLimits.CheckFeatures(plan, org.CoworkingPublicEnabled, dto.CoworkingPublicEnabled,
+                org.CheckinEnabled, dto.CheckinEnabled) is string planError)
+            return BadRequest(new { message = planError });
 
         dto.TimeZoneId = string.IsNullOrWhiteSpace(dto.TimeZoneId) ? org.TimeZoneId : dto.TimeZoneId;
         if (!AppTimeZone.IsValidId(dto.TimeZoneId))

@@ -9,6 +9,7 @@ using Application.Exceptions;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Scheduling;
+using Application.Subscriptions;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -23,20 +24,20 @@ public class SpacesController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ISpaceImageRepository _imageRepo;
     private readonly IFileStorage _storage;
-    private readonly IOrganizationRepository _orgRepo;
+    private readonly ISubscriptionService _subscriptions;
 
     public SpacesController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
         ISpaceImageRepository imageRepo,
         IFileStorage storage,
-        IOrganizationRepository orgRepo)
+        ISubscriptionService subscriptions)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
         _imageRepo = imageRepo;
         _storage = storage;
-        _orgRepo = orgRepo;
+        _subscriptions = subscriptions;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -46,8 +47,8 @@ public class SpacesController : ControllerBase
         if (!isCoworking || wasCoworking)
             return null;
 
-        var organization = await _orgRepo.GetByIdAsync(orgId);
-        return CoworkingPublishing.ValidateSpace(organization?.CoworkingPublicEnabled ?? false, wasCoworking, isCoworking);
+        var access = await _subscriptions.GetAccessAsync(orgId);
+        return CoworkingPublishing.ValidateSpace(access.CoworkingEnabled, wasCoworking, isCoworking);
     }
 
     private SpaceDto ToDto(Space s) => new()
@@ -116,6 +117,9 @@ public class SpacesController : ControllerBase
         if (await ValidateCoworkingAsync(orgId, false, dto.IsCoworking) is string coworkingError)
             return BadRequest(new { message = coworkingError });
 
+        if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
+            return BadRequest(new { message = planError });
+
         var space = new Space
         {
             OrganizationId = orgId,
@@ -159,6 +163,10 @@ public class SpacesController : ControllerBase
 
         if (await ValidateCoworkingAsync(orgId, existing.IsCoworking, dto.IsCoworking) is string coworkingError)
             return BadRequest(new { message = coworkingError });
+
+        if (!existing.IsActive && dto.IsActive
+            && await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
+            return BadRequest(new { message = planError });
 
         existing.Name = dto.Name;
         existing.Description = dto.Description;

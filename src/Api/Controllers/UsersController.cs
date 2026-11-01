@@ -11,6 +11,7 @@ using Application.DTOs.Users;
 using Application.Exceptions;
 using Application.Interfaces;
 using Application.Security;
+using Application.Subscriptions;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -25,6 +26,7 @@ public class UsersController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly IEmailService _emailService;
     private readonly IAuthService _authService;
+    private readonly ISubscriptionService _subscriptions;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -34,6 +36,7 @@ public class UsersController : ControllerBase
         IOrganizationRepository orgRepo,
         IEmailService emailService,
         IAuthService authService,
+        ISubscriptionService subscriptions,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -42,9 +45,13 @@ public class UsersController : ControllerBase
         _orgRepo = orgRepo;
         _emailService = emailService;
         _authService = authService;
+        _subscriptions = subscriptions;
         _config = config;
         _clock = clock;
     }
+
+    private Task<string?> CheckUserLimitAsync() =>
+        _subscriptions.CheckLimitAsync(GetOrganizationId(), PlanLimit.Users);
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
@@ -78,7 +85,8 @@ public class UsersController : ControllerBase
         {
             var organization = await _orgRepo.GetByIdAsync(orgId);
             dto.OrganizationName = organization?.Name;
-            dto.OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false;
+            dto.OrganizationCoworkingEnabled = organization != null
+                && (await _subscriptions.GetAccessAsync(orgId)).CoworkingEnabled;
         }
 
         return Ok(dto);
@@ -234,6 +242,9 @@ public class UsersController : ControllerBase
         if (user.IsActive)
             return BadRequest(new { message = "El usuario ya está activo." });
 
+        if (!user.HasPendingInvitation && await CheckUserLimitAsync() is string planError)
+            return BadRequest(new { message = planError });
+
         user.IsActive = true;
         await _userRepo.UpdateAsync(user);
         return Ok(new { message = "Usuario activado." });
@@ -255,6 +266,9 @@ public class UsersController : ControllerBase
         var org = await _orgRepo.GetByIdAsync(orgId);
         if (org == null)
             return NotFound(new { message = "Organización no encontrada." });
+
+        if (await CheckUserLimitAsync() is string planError)
+            return BadRequest(new { message = planError });
 
         var user = new User
         {
@@ -288,6 +302,9 @@ public class UsersController : ControllerBase
 
         if (user.IsActive)
             return BadRequest(new { message = "El usuario ya activó su cuenta." });
+
+        if (!user.HasPendingInvitation && await CheckUserLimitAsync() is string planError)
+            return BadRequest(new { message = planError });
 
         var orgId = GetOrganizationId();
         var org = await _orgRepo.GetByIdAsync(orgId);
