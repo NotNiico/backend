@@ -54,6 +54,16 @@ public class PlanLimitsTests
     }
 
     [Fact]
+    public void Users_are_active_plus_invited()
+    {
+        var usage = new PlanUsage(Spaces: 0, Resources: 0, ActiveUsers: 47, InvitedUsers: 3);
+
+        Assert.Equal(50, usage.Users);
+        Assert.NotNull(PlanLimits.Check(Lite, PlanLimit.Users, usage));
+        Assert.Null(PlanLimits.Check(Lite, PlanLimit.Spaces, usage));
+    }
+
+    [Fact]
     public void Turning_on_a_feature_the_plan_lacks_is_rejected()
     {
         Assert.Equal("El plan Lite no incluye el coworking público.", PlanLimits.CheckFeatures(Lite, false, true, false, false));
