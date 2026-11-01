@@ -41,10 +41,13 @@ public class OrganizationRepository : IOrganizationRepository
             ORDER BY o.CreatedAt DESC");
     }
 
-    public async Task<int> CreateAsync(CreateOrganizationDto dto)
+    public async Task<int> CreateAsync(CreateOrganizationDto dto, Subscription subscription, SubscriptionEvent created)
     {
         using var conn = CreateConnection();
-        return await conn.ExecuteScalarAsync<int>(@"
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+
+        var id = await conn.ExecuteScalarAsync<int>(@"
             INSERT INTO Organizations (Name, Type, IsActive, CoworkingPublicEnabled, CheckinEnabled, TimeZoneId,
                                        Address, Neighborhood, City, Latitude, Longitude, CommissionPercent)
             OUTPUT INSERTED.Id
@@ -55,7 +58,14 @@ public class OrganizationRepository : IOrganizationRepository
                 dto.Name, dto.Type, dto.CoworkingPublicEnabled, dto.CheckinEnabled,
                 TimeZoneId = dto.TimeZoneId ?? AppTimeZone.DefaultId,
                 dto.Address, dto.Neighborhood, dto.City, dto.Latitude, dto.Longitude, dto.CommissionPercent
-            });
+            },
+            tx);
+
+        subscription.OrganizationId = id;
+        await SubscriptionRepository.InsertAsync(conn, tx, subscription, created);
+
+        await tx.CommitAsync();
+        return id;
     }
 
     public async Task<bool> UpdateAsync(int id, UpdateOrganizationDto dto)

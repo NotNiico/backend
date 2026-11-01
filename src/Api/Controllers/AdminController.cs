@@ -25,6 +25,7 @@ public class AdminController : ControllerBase
     private readonly IGeocoder _geocoder;
     private readonly ILedgerRepository _ledgerRepo;
     private readonly IPayoutService _payouts;
+    private readonly ISubscriptionService _subscriptions;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -35,10 +36,12 @@ public class AdminController : ControllerBase
         IGeocoder geocoder,
         ILedgerRepository ledgerRepo,
         IPayoutService payouts,
+        ISubscriptionService subscriptions,
         IConfiguration config,
         TimeProvider clock)
     {
         _payouts = payouts;
+        _subscriptions = subscriptions;
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
@@ -48,13 +51,14 @@ public class AdminController : ControllerBase
         _clock = clock;
     }
 
+    private int CurrentUserId() => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
     [HttpPost("organizations/{id}/payouts")]
     public async Task<IActionResult> PayOutNow(int id)
     {
         try
         {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var payout = await _payouts.PayOutNowAsync(id, userId);
+            var payout = await _payouts.PayOutNowAsync(id, CurrentUserId());
             return StatusCode(StatusCodes.Status201Created, payout);
         }
         catch (InvalidOperationException ex)
@@ -105,7 +109,16 @@ public class AdminController : ControllerBase
         if (await LocationGeocoding.PrepareAsync(_geocoder, dto, dto.CoworkingPublicEnabled) is string locationError)
             return BadRequest(new { message = locationError });
 
-        var id = await _orgRepo.CreateAsync(dto);
+        int id;
+        try
+        {
+            id = await _subscriptions.CreateOrganizationAsync(dto, null, CurrentUserId());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+
         var org = await _orgRepo.GetByIdAsync(id);
         return CreatedAtAction(nameof(GetById), new { id }, OrganizationDto.From(org!));
     }
@@ -144,6 +157,7 @@ public class AdminController : ControllerBase
         if (!org.IsActive) return BadRequest(new { message = "La organización ya está inactiva." });
 
         await _orgRepo.DeactivateAsync(id);
+        await _subscriptions.CancelOnDeactivateAsync(id, CurrentUserId());
         return Ok(new { message = "Organización desactivada." });
     }
 
