@@ -34,7 +34,7 @@ public class SpaceRepository : ISpaceRepository
         INNER JOIN Organizations o ON s.OrganizationId = o.Id
         INNER JOIN CoworkingRates cr ON cr.SpaceId = s.Id
         WHERE s.IsCoworking = 1 AND s.IsActive = 1
-          AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1";
+          AND " + SubscriptionSql.CoworkingPublished;
 
     private const string SelectImagesColumns = @"
         SELECT si.Id, si.OrganizationId, si.SpaceId, si.Url, si.SortOrder, si.CreatedAt
@@ -135,14 +135,14 @@ public class SpaceRepository : ISpaceRepository
             INNER JOIN Spaces s ON si.SpaceId = s.Id
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.IsCoworking = 1 AND s.IsActive = 1
-              AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
+              AND {SubscriptionSql.CoworkingPublished}
             ORDER BY si.SpaceId, si.SortOrder, si.Id;
 
             {SelectBusinessHoursColumns}
             INNER JOIN Spaces s ON bh.SpaceId = s.Id
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.IsCoworking = 1 AND s.IsActive = 1
-              AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
+              AND {SubscriptionSql.CoworkingPublished}
             ORDER BY bh.SpaceId, bh.DayOfWeek;");
 
         var spaces = multi.Read<Space, CoworkingRate, Organization, Space>(AttachRateAndOrganization, splitOn: "Id,Id").ToList();
@@ -164,7 +164,7 @@ public class SpaceRepository : ISpaceRepository
             INNER JOIN Spaces s ON si.SpaceId = s.Id
             INNER JOIN Organizations o ON s.OrganizationId = o.Id
             WHERE s.Id = @Id AND s.IsCoworking = 1 AND s.IsActive = 1
-              AND o.IsActive = 1 AND o.CoworkingPublicEnabled = 1
+              AND {SubscriptionSql.CoworkingPublished}
             ORDER BY si.SortOrder, si.Id;
 
             {SelectBusinessHoursColumns}

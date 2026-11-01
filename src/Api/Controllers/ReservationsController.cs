@@ -23,6 +23,7 @@ public class ReservationsController : ControllerBase
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
     private readonly ICoworkingBookingService _coworking;
+    private readonly ISubscriptionService _subscriptions;
     private readonly TimeProvider _clock;
 
     public ReservationsController(
@@ -33,6 +34,7 @@ public class ReservationsController : ControllerBase
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
         ICoworkingBookingService coworking,
+        ISubscriptionService subscriptions,
         TimeProvider clock)
     {
         _reservationRepo = reservationRepo;
@@ -42,6 +44,7 @@ public class ReservationsController : ControllerBase
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
         _coworking = coworking;
+        _subscriptions = subscriptions;
         _clock = clock;
     }
 
@@ -238,7 +241,7 @@ public class ReservationsController : ControllerBase
         else
         {
             // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
-            if (org?.CheckinEnabled == true)
+            if ((await _subscriptions.GetAccessAsync(orgId)).CheckinEnabled)
             {
                 await _checkinRepo.CreateAsync(new Checkin
                 {

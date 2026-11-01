@@ -18,6 +18,7 @@ public class AuthService : IAuthService
     private readonly IRefreshTokenRepository _refreshTokenRepo;
     private readonly IUserTokenRepository _userTokenRepo;
     private readonly IEmailService _emailService;
+    private readonly ISubscriptionService _subscriptions;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -28,6 +29,7 @@ public class AuthService : IAuthService
         IRefreshTokenRepository refreshTokenRepo,
         IUserTokenRepository userTokenRepo,
         IEmailService emailService,
+        ISubscriptionService subscriptions,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -37,6 +39,7 @@ public class AuthService : IAuthService
         _refreshTokenRepo = refreshTokenRepo;
         _userTokenRepo = userTokenRepo;
         _emailService = emailService;
+        _subscriptions = subscriptions;
         _config = config;
         _clock = clock;
     }
@@ -94,6 +97,8 @@ public class AuthService : IAuthService
         var organization = user.OrganizationId is int orgId
             ? await _orgRepo.GetByIdAsync(orgId)
             : null;
+        var coworkingEnabled = organization != null
+            && (await _subscriptions.GetAccessAsync(organization.Id)).CoworkingEnabled;
 
         return new UserDto
         {
@@ -104,7 +109,7 @@ public class AuthService : IAuthService
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
             OrganizationName = organization?.Name,
-            OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false,
+            OrganizationCoworkingEnabled = coworkingEnabled,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
             InvitationPending = !user.IsActive && user.HasPendingInvitation,

@@ -20,6 +20,7 @@ public class ApprovalsController : ControllerBase
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
     private readonly ICoworkingBookingService _coworking;
+    private readonly ISubscriptionService _subscriptions;
     private readonly TimeProvider _clock;
 
     public ApprovalsController(
@@ -28,6 +29,7 @@ public class ApprovalsController : ControllerBase
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
         ICoworkingBookingService coworking,
+        ISubscriptionService subscriptions,
         TimeProvider clock)
     {
         _approvalRepo = approvalRepo;
@@ -35,6 +37,7 @@ public class ApprovalsController : ControllerBase
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
         _coworking = coworking;
+        _subscriptions = subscriptions;
         _clock = clock;
     }
 
@@ -136,8 +139,7 @@ public class ApprovalsController : ControllerBase
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
         // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
-        var org = await _orgRepo.GetByIdAsync(orgId);
-        if (org?.CheckinEnabled == true)
+        if ((await _subscriptions.GetAccessAsync(orgId)).CheckinEnabled)
         {
             var existingCheckin = await _checkinRepo.GetByReservationIdAsync(approval.ReservationId, orgId);
             if (existingCheckin == null)
