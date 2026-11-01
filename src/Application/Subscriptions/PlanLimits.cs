@@ -4,6 +4,14 @@ using Domain.Entities;
 
 public static class PlanLimits
 {
+    public static string? Check(Plan plan, PlanLimit limit, PlanUsage usage) => limit switch
+    {
+        PlanLimit.Spaces => CheckSpaces(plan, usage.Spaces),
+        PlanLimit.Resources => CheckResources(plan, usage.Resources),
+        PlanLimit.Users => CheckUsers(plan, usage.Users),
+        _ => throw new ArgumentOutOfRangeException(nameof(limit))
+    };
+
     public static string? CheckSpaces(Plan plan, int used) =>
         Check(plan, plan.MaxSpaces, used, "espacios activos");
 
