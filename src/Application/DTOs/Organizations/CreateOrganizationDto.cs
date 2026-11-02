@@ -21,4 +21,6 @@ public class CreateOrganizationDto : OrganizationLocationDto
 
     [Range(0, 30)]
     public decimal? CommissionPercent { get; set; }
+
+    public int? PlanId { get; set; }
 }

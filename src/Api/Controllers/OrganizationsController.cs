@@ -11,6 +11,7 @@ using Application.DTOs.Customers;
 using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
 using Application.DTOs.Payouts;
+using Application.DTOs.Subscriptions;
 using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
@@ -31,6 +32,8 @@ public class OrganizationsController : ControllerBase
     private readonly IReservationRepository _reservations;
     private readonly IPayoutAccountService _payoutAccounts;
     private readonly IGeocoder _geocoder;
+    private readonly ISubscriptionService _subscriptions;
+    private readonly IPlanRepository _planRepo;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -41,6 +44,8 @@ public class OrganizationsController : ControllerBase
         IReservationRepository reservations,
         IPayoutAccountService payoutAccounts,
         IGeocoder geocoder,
+        ISubscriptionService subscriptions,
+        IPlanRepository planRepo,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -50,8 +55,21 @@ public class OrganizationsController : ControllerBase
         _reservations = reservations;
         _payoutAccounts = payoutAccounts;
         _geocoder = geocoder;
+        _subscriptions = subscriptions;
+        _planRepo = planRepo;
         _config = config;
         _clock = clock;
+    }
+
+    [HttpGet("me/subscription")]
+    public async Task<IActionResult> GetMySubscription() =>
+        Ok(await _subscriptions.GetDetailsAsync(User.GetOrganizationId()));
+
+    [HttpGet("me/plans")]
+    public async Task<IActionResult> GetPlans()
+    {
+        var plans = await _planRepo.GetAllAsync(includeInactive: false);
+        return Ok(plans.Select(PlanDto.From));
     }
 
     [HttpGet("me")]

@@ -48,6 +48,13 @@ public class SubscriptionRepository : ISubscriptionRepository
         return rows.FirstOrDefault();
     }
 
+    public async Task<IEnumerable<Subscription>> GetAllAsync()
+    {
+        using var conn = CreateConnection();
+        return await conn.QueryAsync<Subscription, Plan, Plan?, Subscription>(
+            SelectWithPlans, Map, splitOn: "Id,Id");
+    }
+
     public async Task SaveAsync(Subscription subscription, SubscriptionEvent change)
     {
         using var conn = CreateConnection();

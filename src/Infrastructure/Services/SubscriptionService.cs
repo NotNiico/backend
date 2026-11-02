@@ -1,6 +1,7 @@
 namespace Infrastructure.Services;
 
 using Application.DTOs.Organizations;
+using Application.DTOs.Subscriptions;
 using Application.Interfaces;
 using Application.Subscriptions;
 using Application.Time;
@@ -29,6 +30,17 @@ public class SubscriptionService : ISubscriptionService
     public async Task<Subscription> GetAsync(int organizationId) =>
         await _subscriptions.GetByOrganizationAsync(organizationId)
         ?? throw new InvalidOperationException("La organización no tiene una suscripción.");
+
+    public async Task<SubscriptionDto> GetDetailsAsync(int organizationId)
+    {
+        var subscription = await GetAsync(organizationId);
+        var usage = await _subscriptions.GetUsageAsync(organizationId);
+        var events = await _subscriptions.GetEventsAsync(subscription.Id);
+        return SubscriptionDto.Build(subscription, usage, events);
+    }
+
+    public async Task<IReadOnlyDictionary<int, Subscription>> GetAllByOrganizationAsync() =>
+        (await _subscriptions.GetAllAsync()).ToDictionary(s => s.OrganizationId);
 
     public async Task<SubscriptionCapabilities> GetAccessAsync(int organizationId)
     {

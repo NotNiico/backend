@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
+using Application.DTOs.Subscriptions;
 using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
@@ -27,6 +28,7 @@ public class AdminController : ControllerBase
     private readonly ILedgerRepository _ledgerRepo;
     private readonly IPayoutService _payouts;
     private readonly ISubscriptionService _subscriptions;
+    private readonly IPlanRepository _planRepo;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -38,11 +40,13 @@ public class AdminController : ControllerBase
         ILedgerRepository ledgerRepo,
         IPayoutService payouts,
         ISubscriptionService subscriptions,
+        IPlanRepository planRepo,
         IConfiguration config,
         TimeProvider clock)
     {
         _payouts = payouts;
         _subscriptions = subscriptions;
+        _planRepo = planRepo;
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
@@ -98,7 +102,60 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> GetAll()
     {
         var orgs = await _orgRepo.GetAllAsync();
-        return Ok(orgs.Select(OrganizationDto.From));
+        var subscriptions = await _subscriptions.GetAllByOrganizationAsync();
+        return Ok(orgs.Select(o => OrganizationDto.From(o, subscriptions.GetValueOrDefault(o.Id))));
+    }
+
+    [HttpGet("plans")]
+    public async Task<IActionResult> GetPlans()
+    {
+        var plans = await _planRepo.GetAllAsync(includeInactive: true);
+        return Ok(plans.Select(PlanDto.From));
+    }
+
+    [HttpPut("plans/{id}")]
+    public async Task<IActionResult> UpdatePlan(int id, [FromBody] UpdatePlanDto dto)
+    {
+        var plan = await _planRepo.GetByIdAsync(id);
+        if (plan == null) return NotFound(new { message = "Plan no encontrado." });
+
+        if (PlanRules.ValidateUpdate(plan, dto) is string error)
+            return BadRequest(new { message = error });
+
+        PlanRules.Apply(plan, dto);
+        await _planRepo.UpdateAsync(plan);
+        return Ok(PlanDto.From((await _planRepo.GetByIdAsync(id))!));
+    }
+
+    [HttpGet("organizations/{id}/subscription")]
+    public async Task<IActionResult> GetSubscription(int id)
+    {
+        if (await _orgRepo.GetByIdAsync(id) == null)
+            return NotFound(new { message = "Organización no encontrada." });
+
+        return Ok(await _subscriptions.GetDetailsAsync(id));
+    }
+
+    [HttpPut("organizations/{id}/subscription")]
+    public async Task<IActionResult> AssignPlan(int id, [FromBody] AssignPlanDto dto)
+    {
+        if (await _orgRepo.GetByIdAsync(id) == null)
+            return NotFound(new { message = "Organización no encontrada." });
+
+        if (PlanRules.ValidateAssignment(dto) is string error)
+            return BadRequest(new { message = error });
+
+        try
+        {
+            await _subscriptions.AssignPlanAsync(id,
+                new PlanAssignment(dto.PlanId, dto.IsComplimentary, dto.CustomMonthlyPrice), CurrentUserId());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+
+        return Ok(await _subscriptions.GetDetailsAsync(id));
     }
 
     [HttpPost("organizations")]
@@ -113,7 +170,7 @@ public class AdminController : ControllerBase
         int id;
         try
         {
-            id = await _subscriptions.CreateOrganizationAsync(dto, null, CurrentUserId());
+            id = await _subscriptions.CreateOrganizationAsync(dto, dto.PlanId, CurrentUserId());
         }
         catch (InvalidOperationException ex)
         {
@@ -121,7 +178,7 @@ public class AdminController : ControllerBase
         }
 
         var org = await _orgRepo.GetByIdAsync(id);
-        return CreatedAtAction(nameof(GetById), new { id }, OrganizationDto.From(org!));
+        return CreatedAtAction(nameof(GetById), new { id }, OrganizationDto.From(org!, await _subscriptions.GetAsync(id)));
     }
 
     [HttpGet("organizations/{id}")]
@@ -129,7 +186,7 @@ public class AdminController : ControllerBase
     {
         var org = await _orgRepo.GetByIdAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
-        return Ok(OrganizationDto.From(org));
+        return Ok(OrganizationDto.From(org, await _subscriptions.GetAsync(id)));
     }
 
     [HttpPut("organizations/{id}")]
@@ -152,7 +209,7 @@ public class AdminController : ControllerBase
 
         await _orgRepo.UpdateAsync(id, dto);
         var updated = await _orgRepo.GetByIdAsync(id);
-        return Ok(OrganizationDto.From(updated!));
+        return Ok(OrganizationDto.From(updated!, await _subscriptions.GetAsync(id)));
     }
 
     [HttpPut("organizations/{id}/deactivate")]
