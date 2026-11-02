@@ -4,6 +4,8 @@ using Domain.Entities;
 
 public static class PlanLimits
 {
+    public const string ErrorCode = "plan_limit";
+
     public static string? Check(Plan plan, PlanLimit limit, PlanUsage usage) => limit switch
     {
         PlanLimit.Spaces => CheckSpaces(plan, usage.Spaces),

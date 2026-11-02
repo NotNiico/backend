@@ -243,7 +243,7 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "El usuario ya está activo." });
 
         if (!user.HasPendingInvitation && await CheckUserLimitAsync() is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         user.IsActive = true;
         await _userRepo.UpdateAsync(user);
@@ -268,7 +268,7 @@ public class UsersController : ControllerBase
             return NotFound(new { message = "Organización no encontrada." });
 
         if (await CheckUserLimitAsync() is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var user = new User
         {
@@ -304,7 +304,7 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "El usuario ya activó su cuenta." });
 
         if (!user.HasPendingInvitation && await CheckUserLimitAsync() is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var orgId = GetOrganizationId();
         var org = await _orgRepo.GetByIdAsync(orgId);

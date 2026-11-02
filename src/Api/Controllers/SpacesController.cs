@@ -118,7 +118,7 @@ public class SpacesController : ControllerBase
             return BadRequest(new { message = coworkingError });
 
         if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var space = new Space
         {
@@ -166,7 +166,7 @@ public class SpacesController : ControllerBase
 
         if (!existing.IsActive && dto.IsActive
             && await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         existing.Name = dto.Name;
         existing.Description = dto.Description;

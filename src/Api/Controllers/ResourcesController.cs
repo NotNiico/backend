@@ -109,7 +109,7 @@ public class ResourcesController : ControllerBase
             return BadRequest(new { message = limitsError });
 
         if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Resources) is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var id = await _resourceRepo.CreateAsync(resource);
 
@@ -139,7 +139,7 @@ public class ResourcesController : ControllerBase
 
         if (!existing.IsActive && dto.IsActive
             && await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Resources) is string planError)
-            return BadRequest(new { message = planError });
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         existing.Name = dto.Name;
         existing.Category = dto.Category;
