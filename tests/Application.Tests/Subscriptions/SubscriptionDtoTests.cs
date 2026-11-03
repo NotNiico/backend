@@ -43,6 +43,16 @@ public class SubscriptionDtoTests
     }
 
     [Fact]
+    public void Only_a_trial_says_which_plan_comes_next()
+    {
+        var trial = Sub();
+        trial.Status = SubscriptionStatus.Trial;
+
+        Assert.Equal("Lite", SubscriptionDto.Build(trial, new PlanUsage(0, 0, 0, 0), [], Lite).NextPlanName);
+        Assert.Null(SubscriptionDto.Build(Sub(), new PlanUsage(0, 0, 0, 0), [], Lite).NextPlanName);
+    }
+
+    [Fact]
     public void No_limit_is_never_at_limit()
     {
         Assert.False(new PlanUsageItemDto { Used = 1000, Max = null }.AtLimit);
