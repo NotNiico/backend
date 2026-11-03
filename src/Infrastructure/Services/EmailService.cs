@@ -53,12 +53,16 @@ public class EmailService : IEmailService
         await client.SendMailAsync(message);
     }
 
-    public Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword) =>
+    public Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword, string? trialEndsText = null) =>
         SendAsync(to, "Tu cuenta Optimeet está lista",
             $"<p>Hola {fullName},</p>" +
             $"<p>Tu cuenta de administrador en Optimeet está lista.</p>" +
             $"<p><strong>Contraseña temporal:</strong> {temporaryPassword}</p>" +
-            $"<p>Ingresá al manager web y cambiá tu contraseña al iniciar sesión.</p>");
+            $"<p>Ingresá al manager web y cambiá tu contraseña al iniciar sesión.</p>" +
+            (trialEndsText is null
+                ? ""
+                : $"<p>Tu organización arranca con una prueba gratuita hasta el {WebUtility.HtmlEncode(trialEndsText)}. " +
+                  "En Mi plan podés ver qué incluye y qué plan sigue después.</p>"));
 
     public Task SendInvitationAsync(string to, string fullName, string organizationName, string activationLink) =>
         SendAsync(to, "Te invitaron a Optimeet",
@@ -233,4 +237,46 @@ public class EmailService : IEmailService
                     "liquidación, el primer día del mes."),
             ],
             ("Cargar la cuenta", link)));
+
+    private static IEnumerable<string> PlanChangeNotes(TrialEmailDetails d, bool alreadyChanged)
+    {
+        if (d.LostFeaturesText.Length > 0)
+            yield return EmailTemplates.Paragraph(alreadyChanged
+                ? $"El plan {EmailTemplates.Encode(d.NextPlanName)} no incluye {EmailTemplates.Encode(d.LostFeaturesText)}, así que dejaron de estar disponibles."
+                : $"El plan {EmailTemplates.Encode(d.NextPlanName)} no incluye {EmailTemplates.Encode(d.LostFeaturesText)}.");
+
+        if (d.ExceededLimitsText.Length > 0)
+            yield return EmailTemplates.Paragraph(
+                $"Hoy {(alreadyChanged ? "tenés" : "vas a tener")} más de lo que permite el plan " +
+                $"({EmailTemplates.Encode(d.ExceededLimitsText)}). No se borra nada, pero no se pueden sumar más hasta liberar lugar.");
+    }
+
+    private static string ContactSupport(TrialEmailDetails d, string text) =>
+        EmailTemplates.Paragraph($"{text}, escribí a <strong>{EmailTemplates.Encode(d.SupportEmail)}</strong>.");
+
+    public Task SendTrialEndingAsync(string to, string fullName, TrialEmailDetails details) =>
+        SendAsync(to, $"La prueba de Optimeet termina el {details.DateText}", EmailTemplates.Render("Tu prueba termina pronto",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"La prueba gratuita de <strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> termina el " +
+                    $"<strong>{EmailTemplates.Encode(details.DateText)}</strong>. Ese día la organización pasa al plan " +
+                    $"<strong>{EmailTemplates.Encode(details.NextPlanName)}</strong> ({EmailTemplates.Encode(details.NextPlanPriceText)})."),
+                .. PlanChangeNotes(details, alreadyChanged: false),
+                ContactSupport(details, "Si preferís otro plan"),
+            ],
+            ("Ver mi plan", details.Link)));
+
+    public Task SendTrialEndedAsync(string to, string fullName, TrialEmailDetails details) =>
+        SendAsync(to, $"Terminó la prueba de Optimeet: pasaste al plan {details.NextPlanName}", EmailTemplates.Render("Terminó la prueba",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"La prueba gratuita de <strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> terminó y la " +
+                    $"organización pasó al plan <strong>{EmailTemplates.Encode(details.NextPlanName)}</strong> " +
+                    $"({EmailTemplates.Encode(details.NextPlanPriceText)})."),
+                .. PlanChangeNotes(details, alreadyChanged: true),
+                ContactSupport(details, "Para cambiar a otro plan"),
+            ],
+            ("Ver mi plan", details.Link)));
 }

@@ -4,7 +4,7 @@ using Application.Emails;
 
 public interface IEmailService
 {
-    Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword);
+    Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword, string? trialEndsText = null);
     Task SendInvitationAsync(string to, string fullName, string organizationName, string activationLink);
     Task SendPasswordResetAsync(string to, string fullName, string resetLink);
     Task SendEmailVerificationAsync(string to, string fullName, string verificationLink);
@@ -20,4 +20,6 @@ public interface IEmailService
     Task SendPayoutAccountChangedAsync(string to, string fullName, PayoutAccountChangeDetails details);
     Task SendPayoutSentAsync(string to, string fullName, PayoutEmailDetails details);
     Task SendPayoutAccountMissingAsync(string to, string fullName, string organizationName, string amountText, string link);
+    Task SendTrialEndingAsync(string to, string fullName, TrialEmailDetails details);
+    Task SendTrialEndedAsync(string to, string fullName, TrialEmailDetails details);
 }

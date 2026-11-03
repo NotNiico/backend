@@ -67,32 +67,8 @@ public class PayoutNotifier : IPayoutNotifier
             _email.SendPayoutAccountMissingAsync(admin.Email, admin.FullName, organization.Name, amountText, link));
     }
 
-    private async Task ForEachAdministratorAsync(int organizationId, string what, Func<User, Task> send)
-    {
-        IEnumerable<User> admins;
-        try
-        {
-            admins = (await _users.GetAllByOrganizationAsync(organizationId, null, "Administrador", "active", 1, 100)).Items;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "No se pudo obtener los administradores de la organización {OrganizationId} para el email de {What}.",
-                organizationId, what);
-            return;
-        }
-
-        foreach (var admin in admins)
-        {
-            try
-            {
-                await send(admin);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "No se pudo enviar el email de {What} al administrador {AdminId}.", what, admin.Id);
-            }
-        }
-    }
+    private Task ForEachAdministratorAsync(int organizationId, string what, Func<User, Task> send) =>
+        AdministratorEmails.SendToAllAsync(_users, _logger, organizationId, what, send);
 
     private string PanelBaseUrl => _config["Frontend:BaseUrl"] ?? "http://localhost:5173";
 }
