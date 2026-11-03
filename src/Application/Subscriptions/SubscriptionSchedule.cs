@@ -1,5 +1,7 @@
 namespace Application.Subscriptions;
 
+using System.Globalization;
+using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -8,15 +10,14 @@ public enum LifecycleStep
     None,
     NotifyTrialEnding,
     EndTrial,
-    RenewComplimentary,
-    MarkPastDue,
-    SuspendForNonPayment
+    RenewPeriod
 }
 
 public static class SubscriptionSchedule
 {
     public const int TrialNoticeDays = 7;
-    public const int GraceDays = 7;
+
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-AR");
 
     public static DateTime TrialEnd(DateTime startUtc, int trialDays) => startUtc.AddDays(trialDays);
 
@@ -30,10 +31,11 @@ public static class SubscriptionSchedule
         return new DateTime(next.Year, next.Month, day, 0, 0, 0, periodEndUtc.Kind).Add(periodEndUtc.TimeOfDay);
     }
 
-    public static DateTime SuspendsAt(DateTime periodEndUtc) => periodEndUtc.AddDays(GraceDays);
-
     public static bool TrialEndingSoon(DateTime trialEndsAtUtc, DateTime utcNow) =>
         utcNow < trialEndsAtUtc && trialEndsAtUtc - utcNow <= TimeSpan.FromDays(TrialNoticeDays);
+
+    public static string DateText(DateTime utc, string timeZoneId) =>
+        AppTimeZone.ToLocal(utc, AppTimeZone.Resolve(timeZoneId)).ToString("d 'de' MMMM 'de' yyyy", Culture);
 
     public static LifecycleStep NextStep(Subscription subscription, DateTime utcNow, bool trialEndingNotified)
     {
@@ -46,10 +48,7 @@ public static class SubscriptionSchedule
                 return LifecycleStep.None;
 
             case SubscriptionStatus.Active when utcNow >= subscription.CurrentPeriodEnd:
-                return subscription.IsComplimentary ? LifecycleStep.RenewComplimentary : LifecycleStep.MarkPastDue;
-
-            case SubscriptionStatus.PastDue when utcNow >= SuspendsAt(subscription.CurrentPeriodEnd):
-                return LifecycleStep.SuspendForNonPayment;
+                return LifecycleStep.RenewPeriod;
 
             default:
                 return LifecycleStep.None;

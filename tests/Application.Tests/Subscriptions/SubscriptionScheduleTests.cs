@@ -49,9 +49,9 @@ public class SubscriptionScheduleTests
     }
 
     [Fact]
-    public void Suspension_comes_after_the_grace_days()
+    public void Dates_are_written_in_spanish_in_the_organization_zone()
     {
-        Assert.Equal(Utc(2026, 12, 24), SubscriptionSchedule.SuspendsAt(Utc(2026, 12, 17)));
+        Assert.Equal("30 de noviembre de 2026", SubscriptionSchedule.DateText(Utc(2026, 12, 1, 2), "America/Argentina/Buenos_Aires"));
     }
 
     [Fact]
@@ -91,31 +91,19 @@ public class SubscriptionScheduleTests
         Assert.Equal(LifecycleStep.None, SubscriptionSchedule.NextStep(Active(Utc(2026, 12, 17)), Utc(2026, 12, 16), false));
     }
 
-    [Fact]
-    public void A_complimentary_period_renews_by_itself()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_ended_period_renews_while_there_is_no_billing(bool complimentary)
     {
-        Assert.Equal(LifecycleStep.RenewComplimentary, SubscriptionSchedule.NextStep(Active(Utc(2026, 12, 17), complimentary: true), Utc(2026, 12, 17), false));
-    }
-
-    [Fact]
-    public void A_paid_period_that_ends_goes_past_due()
-    {
-        Assert.Equal(LifecycleStep.MarkPastDue, SubscriptionSchedule.NextStep(Active(Utc(2026, 12, 17)), Utc(2026, 12, 17), false));
-    }
-
-    [Fact]
-    public void Past_due_is_suspended_only_after_the_grace_days()
-    {
-        var pastDue = new Subscription { Status = SubscriptionStatus.PastDue, CurrentPeriodEnd = Utc(2026, 12, 17) };
-
-        Assert.Equal(LifecycleStep.None, SubscriptionSchedule.NextStep(pastDue, Utc(2026, 12, 23), false));
-        Assert.Equal(LifecycleStep.SuspendForNonPayment, SubscriptionSchedule.NextStep(pastDue, Utc(2026, 12, 24), false));
+        Assert.Equal(LifecycleStep.RenewPeriod, SubscriptionSchedule.NextStep(Active(Utc(2026, 12, 17), complimentary), Utc(2026, 12, 17), false));
     }
 
     [Theory]
+    [InlineData(SubscriptionStatus.PastDue)]
     [InlineData(SubscriptionStatus.Suspended)]
     [InlineData(SubscriptionStatus.Cancelled)]
-    public void Suspended_and_cancelled_are_left_alone(SubscriptionStatus status)
+    public void Other_states_are_left_alone(SubscriptionStatus status)
     {
         var sub = new Subscription { Status = status, CurrentPeriodEnd = Utc(2026, 1, 1) };
 
