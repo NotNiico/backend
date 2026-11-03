@@ -71,6 +71,7 @@ builder.Services.AddScoped<IPayoutNotifier, PayoutNotifier>();
 builder.Services.AddScoped<IPayoutAccountService, PayoutAccountService>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
+builder.Services.AddScoped<ISubscriptionNotifier, SubscriptionNotifier>();
 builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
 builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 {
@@ -83,6 +84,7 @@ builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 builder.Services.AddHostedService<Api.BackgroundServices.SuperAdminBootstrapService>();
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
 builder.Services.AddHostedService<Api.BackgroundServices.MonthlyPayoutService>();
+builder.Services.AddHostedService<Api.BackgroundServices.SubscriptionLifecycleService>();
 // Almacenamiento de imágenes en {contentRoot}/wwwroot/uploads
 var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 builder.Services.AddSingleton<IFileStorage>(_ => new LocalFileStorage(webRootPath));

@@ -249,7 +249,12 @@ public class AdminController : ControllerBase
         };
 
         await _userRepo.CreateAsync(user);
-        await _emailService.SendWelcomeAdminAsync(dto.Email, dto.FullName, tempPassword);
+
+        var subscription = await _subscriptions.GetAsync(id);
+        var trialEndsText = subscription is { Status: SubscriptionStatus.Trial, TrialEndsAt: DateTime trialEndsAt }
+            ? SubscriptionSchedule.DateText(trialEndsAt, org.TimeZoneId)
+            : null;
+        await _emailService.SendWelcomeAdminAsync(dto.Email, dto.FullName, tempPassword, trialEndsText);
 
         return Ok(new { message = $"Administrador creado. Email de bienvenida enviado a {dto.Email}." });
     }

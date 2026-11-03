@@ -63,10 +63,12 @@ public class SubscriptionDto : SubscriptionSummaryDto
 {
     public PlanDto Plan { get; set; } = null!;
     public DateTime CurrentPeriodStart { get; set; }
+    public string? NextPlanName { get; set; }
     public PlanUsageDto Usage { get; set; } = null!;
     public List<SubscriptionEventDto> Events { get; set; } = [];
 
-    public static SubscriptionDto Build(Subscription s, PlanUsage usage, IEnumerable<SubscriptionEvent> events)
+    public static SubscriptionDto Build(
+        Subscription s, PlanUsage usage, IEnumerable<SubscriptionEvent> events, Plan? planAfterTrial = null)
     {
         var summary = From(s);
         return new SubscriptionDto
@@ -82,6 +84,7 @@ public class SubscriptionDto : SubscriptionSummaryDto
             MonthlyPrice = summary.MonthlyPrice,
             Plan = PlanDto.From(s.Plan),
             CurrentPeriodStart = s.CurrentPeriodStart,
+            NextPlanName = s.Status == SubscriptionStatus.Trial ? planAfterTrial?.Name : null,
             Usage = new PlanUsageDto
             {
                 Spaces = new PlanUsageItemDto { Used = usage.Spaces, Max = s.Plan.MaxSpaces },

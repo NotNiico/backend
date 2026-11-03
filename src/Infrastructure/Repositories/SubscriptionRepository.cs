@@ -151,6 +151,17 @@ public class SubscriptionRepository : ISubscriptionRepository
             new { SubscriptionId = subscriptionId });
     }
 
+    public async Task<bool> HasEventSinceAsync(int subscriptionId, SubscriptionEventKind kind, DateTime sinceUtc)
+    {
+        using var conn = CreateConnection();
+        return await conn.ExecuteScalarAsync<bool>(@"
+            SELECT CAST(CASE WHEN EXISTS (
+                SELECT 1 FROM SubscriptionEvents
+                WHERE SubscriptionId = @SubscriptionId AND Kind = @Kind AND CreatedAt >= @Since
+            ) THEN 1 ELSE 0 END AS bit)",
+            new { SubscriptionId = subscriptionId, Kind = kind.ToString(), Since = sinceUtc });
+    }
+
     public async Task<PlanUsage> GetUsageAsync(int organizationId)
     {
         using var conn = CreateConnection();
