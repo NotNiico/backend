@@ -1,6 +1,6 @@
 # Optimeet — Backend (Web App API)
 
-API REST que da soporte a todo el ecosistema **Optimeet**: el panel web de administración (`admin-front`) y la app mobile de empleados (`mobile-front`). Gestiona organizaciones, usuarios, espacios, recursos, reservas, aprobaciones, check-ins y tarifas de coworking, con autenticación JWT y aislamiento multi-tenant por organización.
+API REST que da soporte a todo el ecosistema **Optimeet**: el panel web de administración (`admin-front`), la app mobile de empleados (`mobile-front`) y la web pública de coworking (`coworking-front`). Gestiona organizaciones, usuarios, espacios, recursos, reservas, aprobaciones, check-ins y tarifas de coworking, con autenticación JWT y aislamiento multi-tenant por organización.
 
 ---
 
@@ -61,7 +61,8 @@ src/
 ## Requisitos previos
 
 - [.NET SDK 8.0](https://dotnet.microsoft.com/download/dotnet/8.0)
-- **SQL Server** (LocalDB, Express o instancia completa) con una base llamada `BUSINESS_MANAGEMENT_DB`.
+- [**SQL Server 2022 o posterior**](https://www.microsoft.com/sql-server/sql-server-downloads) (Express, Developer o LocalDB) con una base llamada `BUSINESS_MANAGEMENT_DB`. La tabla `LedgerEntries` usa [tablas de libro mayor](https://learn.microsoft.com/sql/relational-databases/security/ledger/ledger-overview) (`LEDGER = ON`), que no existen en versiones anteriores: con SQL Server 2019 el dump falla.
+- [**sqlcmd**](https://learn.microsoft.com/sql/tools/sqlcmd/sqlcmd-utility) o **SSMS** para ejecutar los scripts de la base.
 
 ---
 
@@ -79,42 +80,77 @@ Esto restaura los paquetes NuGet de los cuatro proyectos definidos en `Backend.s
 
 ## Base de datos
 
-La base se levanta a partir de un único dump SQL ([`db/schema.sql`](db/schema.sql)) que contiene el esquema completo (tablas, claves, índices) más un seed mínimo (roles y usuarios de prueba). **No hace falta correr migraciones.**
+La base se arma con cuatro scripts, en este orden:
+
+| Orden | Script | Qué hace |
+|-------|--------|----------|
+| 1 | [`db/schema.sql`](db/schema.sql) | Crea 16 tablas con sus claves, índices y restricciones. No trae datos. |
+| 2 | [`migrations/18_payouts.sql`](migrations/18_payouts.sql) | Crea `PayoutAccounts` y `Payouts` y agrega `LedgerEntries.PayoutId`. El dump no los incluye. |
+| 3 | [`migrations/19_payout_notices.sql`](migrations/19_payout_notices.sql) | Crea `PayoutNotices`. El dump no la incluye. |
+| 4 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
+
+Los cuatro se pueden volver a ejecutar sin romper nada: las migraciones avisan si las tablas ya existían y el seed no duplica roles.
 
 ### Pasos
 
-1. Crear la base en tu instancia de SQL Server:
+Desde la carpeta `backend/`, con autenticación de Windows (`-E`). Si tu servidor es una instancia con nombre, reemplazá `localhost` por su nombre, por ejemplo `localhost\SQLEXPRESS`:
 
-   ```sql
-   CREATE DATABASE BUSINESS_MANAGEMENT_DB;
-   ```
+```powershell
+sqlcmd -S localhost -E -C -Q "CREATE DATABASE BUSINESS_MANAGEMENT_DB"
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\schema.sql
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\18_payouts.sql
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\19_payout_notices.sql
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\seed_roles.sql
+```
 
-2. Ejecutar el dump sobre esa base.
+`-C` acepta el certificado local del servidor, `-b` corta ante el primer error e `-I` activa `QUOTED_IDENTIFIER`, que necesitan los índices filtrados.
 
-   > También podés abrir `db/schema.sql` en **DBeaver**, **SSMS** o **Azure Data Studio**, seleccionar la base `BUSINESS_MANAGEMENT_DB` y ejecutar el script.
+> También podés abrir cada archivo en **SSMS**, **DBeaver** o **Azure Data Studio**, elegir la base `BUSINESS_MANAGEMENT_DB` y ejecutarlo, respetando el orden.
 
-3. Verificá la cadena de conexión en `appsettings.json` (`ConnectionStrings:DefaultConnection`) según tu servidor.
+Al terminar, la base tiene 19 tablas y los cuatro roles:
 
-### Usuario de ejemplo
+```powershell
+sqlcmd -S localhost -E -C -d BUSINESS_MANAGEMENT_DB -Q "SELECT COUNT(*) AS Tablas FROM sys.tables; SELECT Id, Name FROM Roles"
+```
 
-El seed incluye un administrador para poder loguearte de entrada:
+Por último, revisá la cadena de conexión (`ConnectionStrings:DefaultConnection`) según tu servidor (ver [Variables de entorno necesarias](#variables-de-entorno-necesarias)).
 
-| Email | Contraseña | Rol |
-|-------|-----------|-----|
-| admin@optimeet.com | 123456 | `Administrador` |
-| employee@optimeet.com | 123456 | `Empleado` |
-| admin@bookly.com | 123456 | `Administrador` |
-| employee@bookly.com | 123456 | `Empleado` |
+### Datos de prueba (opcional)
+
+Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los cuatro scripts de arriba y necesita `-f 65001` para leer bien las tildes:
+
+```powershell
+sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_demo.sql
+```
+
+| Rol | Email | Contraseña | Organización |
+|-----|-------|-----------|--------------|
+| SuperAdmin | superadmin@optimeet.com | Super#2026 | — |
+| Administrador | admin@empresa1.com | Admin#2026 | Apple |
+| Empleado | employee@empresa1.com | Empleado#2026 | Apple |
+| Empleado | employee2@empresa1.com | Empleado2#2026 | Apple |
+| Empleado (desactivado) | employee3@empresa1.com | Empleado3#2026 | Apple |
+| Administrador | admin@empresa2.com | AdminB#2026 | Microsoft |
+| Empleado | employee@empresa2.com | EmpleadoB#2026 | Microsoft |
+| Administrador | admin@empresa3.com | AdminC#2026 | Google |
+| Cliente coworking | externo@test.com | Cliente#2026 | — |
+| Cliente coworking | externo2@test.com | Cliente2#2026 | — |
+
+> Solo para entornos de desarrollo o de prueba: las contraseñas son públicas. Como incluye un SuperAdmin, con este seed la API no crea el de `SuperAdmin:Email`. El detalle de lo que carga está en [`db/README.md`](db/README.md#seed_demosql).
+
+### Primer usuario
+
+Sin datos de prueba, la base no trae usuarios. El primero es el **SuperAdmin**, que la API crea sola en el primer arranque a partir de `SuperAdmin:Email` y `SuperAdmin:Password` (ver [SuperAdmin inicial](#superadmin-inicial)). Desde el panel, el SuperAdmin crea las organizaciones y su primer administrador, y los administradores invitan a los empleados.
 
 ### Carpeta `migrations/` (histórico)
 
-Los scripts de [`migrations/`](migrations/) quedan como **referencia del historial de cambios** del esquema. Ya están todos incluidos en `db/schema.sql`, así que **no es necesario ejecutarlos** para un setup nuevo.
+Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Del 01 al 17 ya están incluidos en `db/schema.sql` y no hay que ejecutarlos. El 18 y el 19 todavía no están en el dump y hay que ejecutarlos (pasos de arriba).
 
 ---
 
 ## Variables de entorno necesarias
 
-La configuración no sensible vive en `src/Api/appsettings.json` (y `appsettings.Development.json`). Los **secretos NO se versionan**: en `appsettings.json` quedan vacíos y se cargan vía **user-secrets** (desarrollo) o **variables de entorno** en formato `Seccion__Clave` (producción).
+La configuración no sensible vive en `src/Api/appsettings.json`. Los **secretos NO se versionan**: en `appsettings.json` quedan vacíos y se cargan vía **user-secrets** (desarrollo) o **variables de entorno** en formato `Seccion__Clave` (producción).
 
 > ⚠️ **`Jwt:Key` es obligatoria.** La app no arranca si está vacía (falla con un error claro en el inicio). Configurala antes de correr — ver [Configuración de secretos](#configuración-de-secretos).
 
@@ -126,16 +162,22 @@ La configuración no sensible vive en `src/Api/appsettings.json` (y `appsettings
 | `Jwt:Audience` | Audiencia del token | `OptimeetUsers` | No |
 | `Jwt:ExpirationMinutes` | Vigencia del access token (minutos) | `120` | No |
 | `Jwt:RefreshTokenExpiryDays` | Vigencia del refresh token (días) | `7` | No |
-| `Email:SmtpHost` | Host SMTP para envío de emails (invitaciones, reset) | `smtp.tuproveedor.com` | No |
+| `Email:SmtpHost` | Host SMTP para envío de emails (invitaciones, reset). Si queda vacío, los correos no se envían y se escriben en el log de la API. | `smtp.tuproveedor.com` | No |
 | `Email:SmtpPort` | Puerto SMTP | `587` | No |
+| `Email:UseSsl` | Si la conexión SMTP usa SSL/TLS | `true` | No |
+| `Email:Username` | Usuario SMTP. Solo se usa si hay `Email:ApiKey`; por defecto `apikey` | `apikey` | No |
 | `Email:From` | Remitente | `noreply@optimeet.com` | No |
 | `Email:FromName` | Nombre del remitente | `Optimeet` | No |
-| `Email:ApiKey` | API key del proveedor de email (si aplica) | — | **Sí** |
+| `Email:ApiKey` | Contraseña o API key del servidor SMTP (si aplica) | — | **Sí** |
 | `Frontend:BaseUrl` | URL base del panel web (links de activación y de reset de empleados y admins) | `http://localhost:5173` | No |
 | `Frontend:CoworkingBaseUrl` | URL base de la web pública de coworking (link de reset de los usuarios externos) | `http://localhost:5174` | No |
 | `SuperAdmin:Email` | Email del SuperAdmin que se crea al arrancar si no hay ninguno. Ver [SuperAdmin inicial](#superadmin-inicial). | `admin@tudominio.com` | No |
 | `SuperAdmin:Password` | Contraseña temporal de ese SuperAdmin (8 a 64 caracteres) | — | **Sí** |
 | `SuperAdmin:FullName` | Nombre del SuperAdmin (opcional, por defecto `Super Admin`) | `Equipo Optimeet` | No |
+| `Payments:DefaultCommissionPercent` | Comisión de la plataforma para las organizaciones sin comisión propia | `15` | No |
+| `Payments:SimulatedLatencyMs` | Demora simulada de la pasarela de pagos, en milisegundos | `1500` | No |
+| `Geocoding:BaseUrl` | Servicio de geocodificación (opcional, por defecto Nominatim de OpenStreetMap) | `https://nominatim.openstreetmap.org/` | No |
+| `Geocoding:UserAgent` | User-Agent que se envía a ese servicio (opcional) | `Optimeet/1.0 (support@optimeet.com)` | No |
 
 ---
 
@@ -191,7 +233,7 @@ $bytes = New-Object byte[] 48
 
 ### `Email:ApiKey` — secreto de un tercero
 
-A diferencia de `Jwt:Key` (que **generás vos**), `Email:ApiKey` **te la da tu proveedor de email** (SendGrid, Mailgun, Amazon SES, etc.). Se obtiene desde el panel de ese servicio, no se genera localmente. Solo hace falta si vas a enviar emails reales (invitaciones, reset de contraseña); si está vacía, esos envíos quedan deshabilitados pero la app funciona igual. Cargala igual que los demás secretos, por entorno:
+A diferencia de `Jwt:Key` (que **generás vos**), `Email:ApiKey` **te la da tu proveedor de email** (SendGrid, Mailgun, Amazon SES, etc.). Se obtiene desde el panel de ese servicio, no se genera localmente. Solo hace falta si tu servidor SMTP pide autenticación. Lo que decide si se envían correos reales es `Email:SmtpHost`: si está vacío, la API no envía nada y escribe cada correo (asunto, contenido y links de invitación o de reset) en su log, y la app funciona igual. Cargala igual que los demás secretos, por entorno:
 
 ```cmd
 set "Email__ApiKey=<api-key-de-tu-proveedor>"
@@ -220,7 +262,7 @@ dotnet run --project src/Api
 - Se crea **sin organización** y con contraseña temporal: el primer ingreso al panel obliga a cambiarla.
 - Es idempotente: si ya hay un SuperAdmin no hace nada, aunque las variables sigan cargadas. Igual conviene borrar `SuperAdmin__Password` después del primer arranque.
 - Si el email ya pertenece a otro usuario, no lo convierte en SuperAdmin: lo informa en el log y sigue.
-- Necesita que la tabla `Roles` tenga el rol `SuperAdmin` con `Id = 4` (`RoleType.SuperAdmin`).
+- Necesita que la tabla `Roles` tenga el rol `SuperAdmin` con `Id = 4` (`RoleType.SuperAdmin`), que carga [`db/seed_roles.sql`](db/seed_roles.sql).
 
 ---
 
@@ -268,6 +310,8 @@ backend/
 │   ├── Domain/
 │   └── Infrastructure/
 ├── db/
-│   └── schema.sql        # Dump de la base (esquema + seed) — método oficial de setup
-└── migrations/           # Scripts SQL incrementales (histórico, no necesario para setup)
+│   ├── schema.sql        # Dump del esquema (sin datos), paso 1 del setup
+│   ├── seed_roles.sql    # Los cuatro roles, último paso del setup
+│   └── seed_demo.sql     # Datos de prueba opcionales (organizaciones, usuarios, espacios...)
+└── migrations/           # Historial de cambios; el 18 y el 19 forman parte del setup
 ```

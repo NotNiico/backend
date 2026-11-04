@@ -1,31 +1,68 @@
 # db/
 
-Setup de la base de datos a partir de un único dump SQL.
+Scripts para armar la base de datos desde cero. El orden completo de instalación está en el [README del backend](../README.md#base-de-datos).
 
 ## `schema.sql`
 
-Colocá acá el archivo **`schema.sql`** exportado desde DBeaver (o SSMS). Debe contener:
-
-- **Esquema completo:** `CREATE TABLE`, claves primarias/foráneas, índices.
-- **Seed mínimo:** los `Roles` y un usuario `Administrador` de ejemplo para poder loguearse.
+Dump del esquema exportado desde DBeaver (o SSMS): `CREATE TABLE`, claves primarias/foráneas, índices y restricciones. **No trae datos.**
 
 > No incluyas datos reales (emails, hashes de cuentas reales) ni secretos en este archivo: se versiona en el repo.
+
+El dump todavía no incluye las tablas de liquidaciones: después de `schema.sql` hay que ejecutar [`../migrations/18_payouts.sql`](../migrations/18_payouts.sql) y [`../migrations/19_payout_notices.sql`](../migrations/19_payout_notices.sql). Las migraciones del 01 al 17 ya están reflejadas en el dump.
 
 ### Cómo aplicarlo
 
 ```powershell
-sqlcmd -S localhost -d BUSINESS_MANAGEMENT_DB -i db/schema.sql
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db/schema.sql
 ```
 
 o abriéndolo en DBeaver / SSMS / Azure Data Studio sobre la base `BUSINESS_MANAGEMENT_DB`.
 
 ### Cómo regenerarlo desde DBeaver
 
-1. **Esquema:** click derecho en la base/schema → *Generate SQL → DDL*.
-2. **Datos seed:** click derecho en las tablas del seed → *Export Data → SQL (INSERT)*, respetando el orden de claves foráneas (`Roles`/`Organizations` antes que `Users`).
-3. Unir ambos en `schema.sql`.
+1. Click derecho en la base/schema → *Generate SQL → DDL*.
+2. Guardar el resultado como `schema.sql`.
 
-Las migraciones de [`../migrations/`](../migrations/) quedan como histórico y ya están reflejadas en este dump.
+Si al regenerarlo ya están creadas las tablas de las migraciones 18 y 19, el dump las incluye y esas dos migraciones dejan de ser un paso aparte (son idempotentes: si se ejecutan igual, avisan que las tablas ya existían). En ese caso, actualizá la sección de base de datos del README del backend.
+
+## `seed_roles.sql`
+
+Carga los cuatro roles con los `Id` que usa el código (`Domain/Enums/RoleType.cs`):
+
+| Id | Rol |
+|----|-----|
+| 1 | Administrador |
+| 2 | Empleado |
+| 3 | EmpleadoExterno |
+| 4 | SuperAdmin |
+
+Se ejecuta después del esquema y de las migraciones 18 y 19. Es idempotente: no duplica roles si ya existen.
+
+```powershell
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db/seed_roles.sql
+```
+
+## `seed_demo.sql`
+
+Datos de prueba opcionales para desarrollo y para ejecutar los casos de prueba. Necesita los roles y las tablas de liquidaciones; si faltan, corta con un mensaje que indica qué ejecutar antes. Es idempotente: si los datos ya están, no los duplica.
+
+```powershell
+sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db/seed_demo.sql
+```
+
+El archivo está en UTF-8 y tiene tildes: sin `-f 65001`, sqlcmd las guarda mal.
+
+| Organización | Configuración | Qué carga |
+|---|---|---|
+| Apple | Check-in y coworking público habilitados, comisión por defecto (15 %), Av. Corrientes 1234, San Nicolás, CABA, sin cuenta para liquidaciones | Administrador, dos empleados activos y uno desactivado. Espacios: Sala Aconcagua, Auditorio Lanín (con aprobación), Puesto Coworking Palermo ($3.000/h, $18.000/día), Sala Coworking Corrientes (con aprobación, $5.000/h, $30.000/día) y Puesto Coworking Belgrano (coworking sin tarifa). Recursos: Proyector Epson (3, por horas), Notebook Lenovo (5, por días) y Cámara Logitech Rally (1, por horas, con aprobación). |
+| Microsoft | Sin check-in ni coworking | Administrador, un empleado y Sala Microsoft 1. |
+| Google | Coworking público, comisión 20 %, Defensa 1200, San Telmo, CABA, cuenta para liquidaciones cargada | Administrador, Escritorio San Telmo ($2.500/h, de 09:00 a 18:00) y tres reservas de coworking pagadas: una del mes anterior ya liquidada en la liquidación mensual y dos de los últimos días hábiles, que dejan $20.000 disponibles para liquidar. |
+
+Además carga un SuperAdmin y dos clientes de coworking. Los usuarios y contraseñas están en el [README del backend](../README.md#datos-de-prueba-opcional).
+
+Las fechas se calculan al ejecutar el script, en la hora de Argentina: las reservas de Google quedan en los dos días hábiles anteriores y la liquidación, en el último cierre mensual. Así, al arrancar la API, el proceso de liquidación mensual encuentra hecho el cierre del mes y no transfiere los $20.000. Si el script se ejecuta en los primeros días del mes, las dos reservas recientes pueden caer en el mes anterior.
+
+Los movimientos contables (`LedgerEntries`) se guardan en una tabla de solo inserción: una vez cargados no se pueden borrar sin eliminar la tabla. Por eso este seed es para bases de desarrollo o de prueba.
 
 ## Datos de prueba del calendario
 
