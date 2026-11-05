@@ -32,4 +32,17 @@ public class SimulatedPaymentGateway : IPaymentGateway
     }
 
     public Task<bool> RefundAsync(string? providerPaymentId) => Task.FromResult(true);
+
+    public Task<SavedCard> SaveCardAsync(CardInput card) =>
+        Task.FromResult(new SavedCard(
+            SimulatedCardRules.TokenFor(card.Last4, Guid.NewGuid().ToString("N")[..12]),
+            card.Brand,
+            card.Last4));
+
+    public Task<PaymentResult> ChargeSavedCardAsync(decimal amount, string currency, string cardToken)
+    {
+        var last4 = SimulatedCardRules.Last4FromToken(cardToken)
+            ?? throw new InvalidOperationException("La tarjeta registrada no es válida.");
+        return ChargeAsync(amount, currency, new CardInput("", last4));
+    }
 }
