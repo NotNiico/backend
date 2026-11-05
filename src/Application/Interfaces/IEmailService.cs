@@ -22,4 +22,5 @@ public interface IEmailService
     Task SendPayoutAccountMissingAsync(string to, string fullName, string organizationName, string amountText, string link);
     Task SendTrialEndingAsync(string to, string fullName, TrialEmailDetails details);
     Task SendTrialEndedAsync(string to, string fullName, TrialEmailDetails details);
+    Task SendSubscriptionNoticeAsync(string to, string fullName, SubscriptionNotice notice);
 }

@@ -10,12 +10,19 @@ public enum LifecycleStep
     None,
     NotifyTrialEnding,
     EndTrial,
-    RenewPeriod
+    RenewComplimentary,
+    ChargeRenewal,
+    RetryPayment,
+    Suspend,
+    ApplyCancellation
 }
 
 public static class SubscriptionSchedule
 {
     public const int TrialNoticeDays = 7;
+    public const int GraceDays = 7;
+
+    private static readonly int[] RetryDays = [2, 5];
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-AR");
 
@@ -34,10 +41,20 @@ public static class SubscriptionSchedule
     public static bool TrialEndingSoon(DateTime trialEndsAtUtc, DateTime utcNow) =>
         utcNow < trialEndsAtUtc && trialEndsAtUtc - utcNow <= TimeSpan.FromDays(TrialNoticeDays);
 
+    public static DateTime SuspendsAt(DateTime dueAtUtc) => dueAtUtc.AddDays(GraceDays);
+
+    public static DateTime? NextRetryAt(DateTime dueAtUtc, int attemptCount)
+    {
+        if (attemptCount == 0) return dueAtUtc;
+        var index = attemptCount - 1;
+        return index < RetryDays.Length ? dueAtUtc.AddDays(RetryDays[index]) : null;
+    }
+
     public static string DateText(DateTime utc, string timeZoneId) =>
         AppTimeZone.ToLocal(utc, AppTimeZone.Resolve(timeZoneId)).ToString("d 'de' MMMM 'de' yyyy", Culture);
 
-    public static LifecycleStep NextStep(Subscription subscription, DateTime utcNow, bool trialEndingNotified)
+    public static LifecycleStep NextStep(
+        Subscription subscription, SubscriptionInvoice? pendingInvoice, DateTime utcNow, bool trialEndingNotified)
     {
         switch (subscription.Status)
         {
@@ -48,7 +65,16 @@ public static class SubscriptionSchedule
                 return LifecycleStep.None;
 
             case SubscriptionStatus.Active when utcNow >= subscription.CurrentPeriodEnd:
-                return LifecycleStep.RenewPeriod;
+                if (subscription.CancelAtPeriodEnd) return LifecycleStep.ApplyCancellation;
+                return subscription.IsComplimentary ? LifecycleStep.RenewComplimentary : LifecycleStep.ChargeRenewal;
+
+            case SubscriptionStatus.PastDue when pendingInvoice is not null:
+                if (utcNow >= SuspendsAt(pendingInvoice.DueAt)) return LifecycleStep.Suspend;
+                if (subscription.CardToken is not null
+                    && NextRetryAt(pendingInvoice.DueAt, pendingInvoice.AttemptCount) is DateTime retryAt
+                    && utcNow >= retryAt)
+                    return LifecycleStep.RetryPayment;
+                return LifecycleStep.None;
 
             default:
                 return LifecycleStep.None;

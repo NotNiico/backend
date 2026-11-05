@@ -7,31 +7,27 @@ using Application.Subscriptions;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
-using Microsoft.Extensions.Logging;
 
 public class SubscriptionService : ISubscriptionService
 {
     private readonly ISubscriptionRepository _subscriptions;
+    private readonly ISubscriptionInvoiceRepository _invoices;
     private readonly IPlanRepository _plans;
     private readonly IOrganizationRepository _orgs;
-    private readonly ISubscriptionNotifier _notifier;
     private readonly TimeProvider _clock;
-    private readonly ILogger<SubscriptionService> _logger;
 
     public SubscriptionService(
         ISubscriptionRepository subscriptions,
+        ISubscriptionInvoiceRepository invoices,
         IPlanRepository plans,
         IOrganizationRepository orgs,
-        ISubscriptionNotifier notifier,
-        TimeProvider clock,
-        ILogger<SubscriptionService> logger)
+        TimeProvider clock)
     {
         _subscriptions = subscriptions;
+        _invoices = invoices;
         _plans = plans;
         _orgs = orgs;
-        _notifier = notifier;
         _clock = clock;
-        _logger = logger;
     }
 
     public async Task<Subscription> GetAsync(int organizationId) =>
@@ -43,10 +39,11 @@ public class SubscriptionService : ISubscriptionService
         var subscription = await GetAsync(organizationId);
         var usage = await _subscriptions.GetUsageAsync(organizationId);
         var events = await _subscriptions.GetEventsAsync(subscription.Id);
+        var pending = await _invoices.GetPendingAsync(subscription.Id);
         var planAfterTrial = subscription.Status == SubscriptionStatus.Trial
             ? PlanChange.EntryPlan(await _plans.GetAllAsync(includeInactive: false))
             : null;
-        return SubscriptionDto.Build(subscription, usage, events, planAfterTrial);
+        return SubscriptionDto.Build(subscription, usage, events, planAfterTrial, pending);
     }
 
     public async Task<IReadOnlyDictionary<int, Subscription>> GetAllByOrganizationAsync() =>
@@ -88,18 +85,21 @@ public class SubscriptionService : ISubscriptionService
         }
 
         return await _orgs.CreateAsync(dto, subscription,
-            Event(SubscriptionEventKind.Created, null, plan.Id, createdByUserId));
+            SubscriptionEvents.Of(SubscriptionEventKind.Created, null, plan.Id, createdByUserId));
     }
 
     public async Task<Subscription> AssignPlanAsync(int organizationId, PlanAssignment assignment, int byUserId)
     {
         var subscription = await GetAsync(organizationId);
-        if (subscription.Status == SubscriptionStatus.Cancelled)
+        if (subscription.Status == SubscriptionStatus.Cancelled && !(await _orgs.GetByIdAsync(organizationId))!.IsActive)
             throw new InvalidOperationException("La organización está desactivada.");
 
         var plan = await ActivePlanAsync(assignment.PlanId);
         if (plan.TrialDays is not null)
             throw new InvalidOperationException("La prueba solo se asigna al crear la organización.");
+
+        if (await _invoices.GetPendingAsync(subscription.Id) is { } pending)
+            await _invoices.VoidAsync(pending.Id);
 
         var now = _clock.UtcNow();
         var fromPlanId = subscription.PlanId;
@@ -112,122 +112,31 @@ public class SubscriptionService : ISubscriptionService
         subscription.CancelAtPeriodEnd = false;
         subscription.IsComplimentary = assignment.IsComplimentary;
         subscription.CustomMonthlyPrice = assignment.CustomMonthlyPrice;
+        subscription.SuspendedAt = null;
+        subscription.SuspensionReason = null;
 
         var kind = fromPlanId == plan.Id ? SubscriptionEventKind.Renewed : SubscriptionEventKind.PlanChanged;
         await _subscriptions.SaveAsync(subscription,
-            Event(kind, fromPlanId, plan.Id, byUserId, assignment.IsComplimentary ? "Cortesía" : null));
+            SubscriptionEvents.Of(kind, fromPlanId, plan.Id, byUserId, assignment.IsComplimentary ? "Cortesía" : "Asignado por Optimeet"));
         return subscription;
     }
 
     public async Task CancelOnDeactivateAsync(int organizationId, int byUserId)
     {
         var subscription = await _subscriptions.GetByOrganizationAsync(organizationId);
-        if (subscription is null || subscription.Status == SubscriptionStatus.Cancelled) return;
+        if (subscription is null) return;
+
+        if (await _invoices.GetPendingAsync(subscription.Id) is { } pending)
+            await _invoices.VoidAsync(pending.Id);
 
         subscription.Status = SubscriptionStatus.Cancelled;
         subscription.PendingPlanId = null;
         subscription.CancelAtPeriodEnd = false;
+        subscription.CardBrand = null;
+        subscription.CardLast4 = null;
+        subscription.CardToken = null;
         await _subscriptions.SaveAsync(subscription,
-            Event(SubscriptionEventKind.Cancelled, null, null, byUserId, "Organización desactivada"));
-    }
-
-    public async Task RunLifecycleAsync()
-    {
-        var subscriptions = (await _subscriptions.GetAllAsync())
-            .Where(s => s.Status is SubscriptionStatus.Trial or SubscriptionStatus.Active)
-            .ToList();
-
-        foreach (var subscription in subscriptions)
-        {
-            try
-            {
-                await RunLifecycleForAsync(subscription);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Falló el ciclo de vida de la suscripción de la organización {OrganizationId}.",
-                    subscription.OrganizationId);
-            }
-        }
-    }
-
-    private async Task RunLifecycleForAsync(Subscription subscription)
-    {
-        var now = _clock.UtcNow();
-        var step = SubscriptionSchedule.NextStep(subscription, now, await TrialEndingNotifiedAsync(subscription, now));
-
-        switch (step)
-        {
-            case LifecycleStep.NotifyTrialEnding:
-                await NotifyTrialEndingAsync(subscription);
-                break;
-            case LifecycleStep.EndTrial:
-                await EndTrialAsync(subscription, now);
-                break;
-            case LifecycleStep.RenewPeriod:
-                while (subscription.CurrentPeriodEnd <= now)
-                {
-                    var next = SubscriptionSchedule.NextPeriodEnd(subscription.CurrentPeriodStart, subscription.CurrentPeriodEnd);
-                    subscription.CurrentPeriodStart = subscription.CurrentPeriodEnd;
-                    subscription.CurrentPeriodEnd = next;
-                }
-                await _subscriptions.SaveAsync(subscription,
-                    Event(SubscriptionEventKind.Renewed, null, subscription.PlanId, null, "Renovación automática"));
-                break;
-            default:
-                return;
-        }
-
-        _logger.LogInformation("Suscripción de la organización {OrganizationId}: {Step}.", subscription.OrganizationId, step);
-    }
-
-    private async Task NotifyTrialEndingAsync(Subscription subscription)
-    {
-        var org = await _orgs.GetByIdAsync(subscription.OrganizationId);
-        var nextPlan = PlanChange.EntryPlan(await _plans.GetAllAsync(includeInactive: false));
-        if (org is null || nextPlan is null) return;
-
-        await _subscriptions.SaveAsync(subscription,
-            Event(SubscriptionEventKind.TrialEndingNotified, null, nextPlan.Id, null));
-        await _notifier.TrialEndingAsync(org, subscription.Plan, nextPlan,
-            subscription.TrialEndsAt ?? subscription.CurrentPeriodEnd,
-            await _subscriptions.GetUsageAsync(subscription.OrganizationId));
-    }
-
-    private async Task EndTrialAsync(Subscription subscription, DateTime now)
-    {
-        var org = await _orgs.GetByIdAsync(subscription.OrganizationId);
-        var nextPlan = PlanChange.EntryPlan(await _plans.GetAllAsync(includeInactive: false));
-        if (org is null) return;
-        if (nextPlan is null)
-        {
-            _logger.LogWarning("Terminó la prueba de la organización {OrganizationId} pero no hay ningún plan pago para pasarla.",
-                subscription.OrganizationId);
-            return;
-        }
-
-        var trialPlan = subscription.Plan;
-        subscription.PlanId = nextPlan.Id;
-        subscription.Plan = nextPlan;
-        subscription.Status = SubscriptionStatus.Active;
-        subscription.CurrentPeriodStart = now;
-        subscription.CurrentPeriodEnd = SubscriptionSchedule.FirstPeriodEnd(now);
-        subscription.IsComplimentary = false;
-        subscription.CustomMonthlyPrice = null;
-
-        await _subscriptions.SaveAsync(subscription,
-            Event(SubscriptionEventKind.PlanChanged, trialPlan.Id, nextPlan.Id, null, "Terminó la prueba"));
-        await _notifier.TrialEndedAsync(org, trialPlan, nextPlan,
-            await _subscriptions.GetUsageAsync(subscription.OrganizationId));
-    }
-
-    private async Task<bool> TrialEndingNotifiedAsync(Subscription subscription, DateTime now)
-    {
-        if (subscription is not { Status: SubscriptionStatus.Trial, TrialEndsAt: DateTime trialEndsAt }) return false;
-        if (!SubscriptionSchedule.TrialEndingSoon(trialEndsAt, now)) return false;
-
-        return await _subscriptions.HasEventSinceAsync(subscription.Id, SubscriptionEventKind.TrialEndingNotified,
-            trialEndsAt.AddDays(-SubscriptionSchedule.TrialNoticeDays));
+            SubscriptionEvents.Of(SubscriptionEventKind.Cancelled, null, null, byUserId, "Organización desactivada"));
     }
 
     private async Task<Plan> ActivePlanAsync(int? planId)
@@ -237,15 +146,4 @@ public class SubscriptionService : ISubscriptionService
             throw new InvalidOperationException("El plan elegido no existe o ya no se ofrece.");
         return plan;
     }
-
-    private static SubscriptionEvent Event(
-        SubscriptionEventKind kind, int? fromPlanId, int? toPlanId, int? byUserId, string? note = null) =>
-        new()
-        {
-            Kind = kind,
-            FromPlanId = fromPlanId,
-            ToPlanId = toPlanId,
-            CreatedByUserId = byUserId,
-            Note = note
-        };
 }

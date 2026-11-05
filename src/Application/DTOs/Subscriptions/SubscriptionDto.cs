@@ -1,6 +1,7 @@
 namespace Application.DTOs.Subscriptions;
 
 using System.ComponentModel.DataAnnotations;
+using Application.Payments;
 using Application.Subscriptions;
 using Domain.Entities;
 using Domain.Enums;
@@ -30,8 +31,7 @@ public class SubscriptionSummaryDto
         MonthlyPrice = EffectiveMonthlyPrice(s)
     };
 
-    public static decimal EffectiveMonthlyPrice(Subscription s) =>
-        s.IsComplimentary ? 0 : s.CustomMonthlyPrice ?? s.Plan.MonthlyPrice;
+    public static decimal EffectiveMonthlyPrice(Subscription s) => SubscriptionPricing.EffectivePrice(s);
 }
 
 public class PlanUsageItemDto
@@ -59,20 +59,83 @@ public class SubscriptionEventDto
     public DateTime CreatedAt { get; set; }
 }
 
+public class InvoiceDto
+{
+    public int Id { get; set; }
+    public string Number { get; set; } = null!;
+    public InvoiceKind Kind { get; set; }
+    public InvoiceStatus Status { get; set; }
+    public string? PlanName { get; set; }
+    public string? OrganizationName { get; set; }
+    public int OrganizationId { get; set; }
+    public DateTime PeriodStart { get; set; }
+    public DateTime PeriodEnd { get; set; }
+    public decimal Amount { get; set; }
+    public string? CardBrand { get; set; }
+    public string? CardLast4 { get; set; }
+    public int AttemptCount { get; set; }
+    public string? FailureMessage { get; set; }
+    public DateTime DueAt { get; set; }
+    public DateTime SuspendsAt { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public bool PaidOutOfBand { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    public static InvoiceDto From(SubscriptionInvoice i) => new()
+    {
+        Id = i.Id,
+        Number = i.Number,
+        Kind = i.Kind,
+        Status = i.Status,
+        PlanName = i.PlanName,
+        OrganizationName = i.OrganizationName,
+        OrganizationId = i.OrganizationId,
+        PeriodStart = i.PeriodStart,
+        PeriodEnd = i.PeriodEnd,
+        Amount = i.Amount,
+        CardBrand = i.CardBrand,
+        CardLast4 = i.CardLast4,
+        AttemptCount = i.AttemptCount,
+        FailureMessage = i.Status == InvoiceStatus.Pending && i.StatusDetail is string detail
+            ? SimulatedCardRules.MessageFor(detail)
+            : null,
+        DueAt = i.DueAt,
+        SuspendsAt = SubscriptionSchedule.SuspendsAt(i.DueAt),
+        PaidAt = i.PaidAt,
+        PaidOutOfBand = i.PaidOutOfBand,
+        CreatedAt = i.CreatedAt
+    };
+}
+
+public class SavedCardDto
+{
+    public string Brand { get; set; } = null!;
+    public string Last4 { get; set; } = null!;
+}
+
 public class SubscriptionDto : SubscriptionSummaryDto
 {
     public PlanDto Plan { get; set; } = null!;
     public DateTime CurrentPeriodStart { get; set; }
     public string? NextPlanName { get; set; }
+    public string? PendingPlanName { get; set; }
+    public bool CancelAtPeriodEnd { get; set; }
+    public SavedCardDto? Card { get; set; }
+    public InvoiceDto? PendingInvoice { get; set; }
     public PlanUsageDto Usage { get; set; } = null!;
     public List<SubscriptionEventDto> Events { get; set; } = [];
 
     public static SubscriptionDto Build(
-        Subscription s, PlanUsage usage, IEnumerable<SubscriptionEvent> events, Plan? planAfterTrial = null)
+        Subscription s, PlanUsage usage, IEnumerable<SubscriptionEvent> events, Plan? planAfterTrial = null,
+        SubscriptionInvoice? pendingInvoice = null)
     {
         var summary = From(s);
         return new SubscriptionDto
         {
+            PendingPlanName = s.PendingPlan?.Name,
+            CancelAtPeriodEnd = s.CancelAtPeriodEnd,
+            Card = s.CardLast4 is string last4 ? new SavedCardDto { Brand = s.CardBrand ?? "", Last4 = last4 } : null,
+            PendingInvoice = pendingInvoice is null ? null : InvoiceDto.From(pendingInvoice),
             PlanId = summary.PlanId,
             PlanCode = summary.PlanCode,
             PlanName = summary.PlanName,

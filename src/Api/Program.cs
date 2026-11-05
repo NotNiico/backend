@@ -26,6 +26,8 @@ SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PayoutKind>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<SubscriptionStatus>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<SuspensionReason>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<SubscriptionEventKind>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<InvoiceKind>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<InvoiceStatus>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());
@@ -60,6 +62,7 @@ builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 builder.Services.AddScoped<IPlanRepository, PlanRepository>();
 builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
+builder.Services.AddScoped<ISubscriptionInvoiceRepository, SubscriptionInvoiceRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
@@ -73,6 +76,7 @@ builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
 builder.Services.AddScoped<ISubscriptionNotifier, SubscriptionNotifier>();
 builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
+builder.Services.AddScoped<ISubscriptionBillingService, SubscriptionBillingService>();
 builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");

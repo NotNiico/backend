@@ -15,5 +15,5 @@ public class SubscriptionLifecycleService : HourlyJob
     protected override string Name => "ciclo de vida de las suscripciones";
 
     protected override Task RunAsync(IServiceProvider services) =>
-        services.GetRequiredService<ISubscriptionService>().RunLifecycleAsync();
+        services.GetRequiredService<ISubscriptionBillingService>().RunLifecycleAsync();
 }

@@ -15,5 +15,4 @@ public interface ISubscriptionService
     Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int createdByUserId);
     Task<Subscription> AssignPlanAsync(int organizationId, PlanAssignment assignment, int byUserId);
     Task CancelOnDeactivateAsync(int organizationId, int byUserId);
-    Task RunLifecycleAsync();
 }

@@ -7,5 +7,4 @@ public sealed record TrialEmailDetails(
     string DateText,
     string LostFeaturesText,
     string ExceededLimitsText,
-    string SupportEmail,
     string Link);

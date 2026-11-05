@@ -251,9 +251,6 @@ public class EmailService : IEmailService
                 $"({EmailTemplates.Encode(d.ExceededLimitsText)}). No se borra nada, pero no se pueden sumar más hasta liberar lugar.");
     }
 
-    private static string ContactSupport(TrialEmailDetails d, string text) =>
-        EmailTemplates.Paragraph($"{text}, escribí a <strong>{EmailTemplates.Encode(d.SupportEmail)}</strong>.");
-
     public Task SendTrialEndingAsync(string to, string fullName, TrialEmailDetails details) =>
         SendAsync(to, $"La prueba de Optimeet termina el {details.DateText}", EmailTemplates.Render("Tu prueba termina pronto",
             [
@@ -263,7 +260,7 @@ public class EmailService : IEmailService
                     $"<strong>{EmailTemplates.Encode(details.DateText)}</strong>. Ese día la organización pasa al plan " +
                     $"<strong>{EmailTemplates.Encode(details.NextPlanName)}</strong> ({EmailTemplates.Encode(details.NextPlanPriceText)})."),
                 .. PlanChangeNotes(details, alreadyChanged: false),
-                ContactSupport(details, "Si preferís otro plan"),
+                EmailTemplates.Paragraph("Si preferís otro plan, podés elegirlo desde Mi plan antes de esa fecha."),
             ],
             ("Ver mi plan", details.Link)));
 
@@ -276,7 +273,17 @@ public class EmailService : IEmailService
                     $"organización pasó al plan <strong>{EmailTemplates.Encode(details.NextPlanName)}</strong> " +
                     $"({EmailTemplates.Encode(details.NextPlanPriceText)})."),
                 .. PlanChangeNotes(details, alreadyChanged: true),
-                ContactSupport(details, "Para cambiar a otro plan"),
+                EmailTemplates.Paragraph(
+                    $"La primera factura vence hoy. Hay tiempo hasta el <strong>{EmailTemplates.Encode(details.DateText)}</strong> " +
+                    "para pagarla desde Mi plan; después, la cuenta queda suspendida hasta regularizarla. También podés elegir otro plan."),
             ],
-            ("Ver mi plan", details.Link)));
+            ("Pagar desde Mi plan", details.Link)));
+
+    public Task SendSubscriptionNoticeAsync(string to, string fullName, SubscriptionNotice notice) =>
+        SendAsync(to, notice.Subject, EmailTemplates.Render(notice.Title,
+            [
+                Greeting(fullName),
+                .. notice.Paragraphs.Select(p => EmailTemplates.Paragraph(EmailTemplates.Encode(p))),
+            ],
+            (notice.ButtonLabel, notice.Link)));
 }

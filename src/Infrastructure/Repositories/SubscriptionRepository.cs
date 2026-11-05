@@ -23,7 +23,7 @@ public class SubscriptionRepository : ISubscriptionRepository
     private const string SelectWithPlans = @"
         SELECT s.Id, s.OrganizationId, s.PlanId, s.Status, s.CurrentPeriodStart, s.CurrentPeriodEnd, s.TrialEndsAt,
                s.PendingPlanId, s.CancelAtPeriodEnd, s.IsComplimentary, s.CustomMonthlyPrice, s.SuspendedAt,
-               s.SuspensionReason, s.CreatedAt, s.UpdatedAt,
+               s.SuspensionReason, s.CreatedAt, s.UpdatedAt, s.CardBrand, s.CardLast4, s.CardToken,
                p.Id, p.Code, p.Name, p.MonthlyPrice, p.Currency, p.MaxSpaces, p.MaxResources, p.MaxUsers,
                p.CoworkingEnabled, p.CheckinEnabled, p.ReportsEnabled, p.TrialDays, p.SortOrder, p.IsActive, p.UpdatedAt,
                pp.Id, pp.Code, pp.Name, pp.MonthlyPrice, pp.Currency, pp.MaxSpaces, pp.MaxResources, pp.MaxUsers,
@@ -55,7 +55,7 @@ public class SubscriptionRepository : ISubscriptionRepository
             SelectWithPlans, Map, splitOn: "Id,Id");
     }
 
-    public async Task SaveAsync(Subscription subscription, SubscriptionEvent change)
+    public async Task SaveAsync(Subscription subscription, SubscriptionEvent? change)
     {
         using var conn = CreateConnection();
         await conn.OpenAsync();
@@ -67,7 +67,8 @@ public class SubscriptionRepository : ISubscriptionRepository
                 CurrentPeriodEnd = @CurrentPeriodEnd, TrialEndsAt = @TrialEndsAt, PendingPlanId = @PendingPlanId,
                 CancelAtPeriodEnd = @CancelAtPeriodEnd, IsComplimentary = @IsComplimentary,
                 CustomMonthlyPrice = @CustomMonthlyPrice, SuspendedAt = @SuspendedAt,
-                SuspensionReason = @SuspensionReason, UpdatedAt = SYSUTCDATETIME()
+                SuspensionReason = @SuspensionReason, CardBrand = @CardBrand, CardLast4 = @CardLast4,
+                CardToken = @CardToken, UpdatedAt = SYSUTCDATETIME()
             WHERE Id = @Id",
             new
             {
@@ -82,12 +83,18 @@ public class SubscriptionRepository : ISubscriptionRepository
                 subscription.IsComplimentary,
                 subscription.CustomMonthlyPrice,
                 subscription.SuspendedAt,
-                SuspensionReason = subscription.SuspensionReason?.ToString()
+                SuspensionReason = subscription.SuspensionReason?.ToString(),
+                subscription.CardBrand,
+                subscription.CardLast4,
+                subscription.CardToken
             },
             tx);
 
-        change.SubscriptionId = subscription.Id;
-        await InsertEventAsync(conn, tx, change);
+        if (change is not null)
+        {
+            change.SubscriptionId = subscription.Id;
+            await InsertEventAsync(conn, tx, change);
+        }
 
         await tx.CommitAsync();
     }

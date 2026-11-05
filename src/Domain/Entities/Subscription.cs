@@ -19,6 +19,9 @@ public class Subscription
     public SuspensionReason? SuspensionReason { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    public string? CardBrand { get; set; }
+    public string? CardLast4 { get; set; }
+    public string? CardToken { get; set; }
 
     public Plan Plan { get; set; } = null!;
     public Plan? PendingPlan { get; set; }
