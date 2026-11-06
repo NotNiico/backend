@@ -124,7 +124,9 @@ public class SubscriptionInvoiceRepository : ISubscriptionInvoiceRepository
         return await conn.QueryAsync<SubscriptionInvoice>($@"
             {SelectColumns}
             WHERE i.Status <> 'Void'
-              AND (i.Status = 'Pending' OR (i.CreatedAt >= @From AND i.CreatedAt < @To))
+              AND (i.Status = 'Pending'
+                   OR (i.CreatedAt >= @From AND i.CreatedAt < @To)
+                   OR (i.PaidAt >= @From AND i.PaidAt < @To))
             ORDER BY CASE WHEN i.Status = 'Pending' THEN 0 ELSE 1 END, i.CreatedAt DESC, i.Id DESC",
             new { From = fromUtc, To = toUtc });
     }
