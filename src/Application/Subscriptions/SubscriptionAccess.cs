@@ -14,10 +14,10 @@ public static class SubscriptionAccess
     public const string SuspendedCode = "subscription_suspended";
 
     public const string SuspendedMessage =
-        "La suscripción de la organización está suspendida, así que no se pueden crear ni modificar datos. Para reactivarla, se puede pagar desde Mi plan.";
+        "La suscripción de la organización no está activa, así que no se pueden crear ni modificar datos. Para reactivarla, se puede elegir un plan desde Mi plan.";
 
     public const string SuspendedReservationMessage =
-        "La suscripción de la organización está suspendida. Avisale a un administrador.";
+        "La suscripción de la organización no está activa, así que por ahora no se pueden hacer reservas. Avisale a un administrador.";
 
     public static bool IsInGoodStanding(SubscriptionStatus status) =>
         status is SubscriptionStatus.Trial or SubscriptionStatus.Active or SubscriptionStatus.PastDue;
