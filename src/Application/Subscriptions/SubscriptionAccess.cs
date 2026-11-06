@@ -14,7 +14,7 @@ public static class SubscriptionAccess
     public const string SuspendedCode = "subscription_suspended";
 
     public const string SuspendedMessage =
-        "La suscripción de la organización está suspendida. Mientras tanto no se pueden crear ni modificar datos.";
+        "La suscripción de la organización está suspendida, así que no se pueden crear ni modificar datos. Para reactivarla, se puede pagar desde Mi plan.";
 
     public const string SuspendedReservationMessage =
         "La suscripción de la organización está suspendida. Avisale a un administrador.";

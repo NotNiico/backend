@@ -29,6 +29,7 @@ public class AdminController : ControllerBase
     private readonly IPayoutService _payouts;
     private readonly ISubscriptionService _subscriptions;
     private readonly IPlanRepository _planRepo;
+    private readonly ISubscriptionBillingService _billing;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -41,12 +42,14 @@ public class AdminController : ControllerBase
         IPayoutService payouts,
         ISubscriptionService subscriptions,
         IPlanRepository planRepo,
+        ISubscriptionBillingService billing,
         IConfiguration config,
         TimeProvider clock)
     {
         _payouts = payouts;
         _subscriptions = subscriptions;
         _planRepo = planRepo;
+        _billing = billing;
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
@@ -104,6 +107,44 @@ public class AdminController : ControllerBase
         var orgs = await _orgRepo.GetAllAsync();
         var subscriptions = await _subscriptions.GetAllByOrganizationAsync();
         return Ok(orgs.Select(o => OrganizationDto.From(o, subscriptions.GetValueOrDefault(o.Id))));
+    }
+
+    [HttpGet("subscriptions")]
+    public async Task<IActionResult> GetSubscriptions([FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    {
+        DateTime start, end;
+        if (from is null && to is null)
+        {
+            (start, end) = EarningsPeriod.CurrentMonth(AppTimeZone.Resolve(AppTimeZone.DefaultId), _clock.UtcNow());
+        }
+        else if (from is DateTime f && to is DateTime t)
+        {
+            if (EarningsPeriod.Validate(f, t) is string error) return BadRequest(new { message = error });
+            (start, end) = (f, t);
+        }
+        else
+        {
+            return BadRequest(new { message = "Indicá 'from' y 'to' juntos, o ninguno para el mes en curso." });
+        }
+
+        var subscriptions = (await _subscriptions.GetAllByOrganizationAsync()).Values;
+        var invoices = await _billing.GetAllInvoicesAsync(start, end);
+        return Ok(SubscriptionsOverviewDto.Build(subscriptions, invoices, start, end));
+    }
+
+    [HttpPost("subscriptions/invoices/{id}/mark-paid")]
+    public async Task<IActionResult> MarkInvoicePaid(int id)
+    {
+        try
+        {
+            await _billing.MarkPaidAsync(id, CurrentUserId());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+
+        return Ok(new { message = "Factura marcada como pagada." });
     }
 
     [HttpGet("plans")]

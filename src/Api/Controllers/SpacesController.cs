@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -103,6 +104,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Create([FromBody] CreateSpaceDto dto)
     {
@@ -152,6 +154,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSpaceDto dto)
     {
@@ -201,6 +204,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -246,6 +250,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPost("{id}/images")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
     public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
@@ -302,6 +307,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpDelete("{id}/images/{imageId}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> DeleteImage(int id, int imageId)
     {

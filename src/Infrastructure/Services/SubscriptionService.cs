@@ -46,6 +46,17 @@ public class SubscriptionService : ISubscriptionService
         return SubscriptionDto.Build(subscription, usage, events, planAfterTrial, pending);
     }
 
+    public async Task<SubscriptionStatusDto?> GetStatusAsync(int organizationId)
+    {
+        var subscription = await _subscriptions.GetByOrganizationAsync(organizationId);
+        if (subscription is null) return null;
+
+        var pending = subscription.Status == SubscriptionStatus.PastDue
+            ? await _invoices.GetPendingAsync(subscription.Id)
+            : null;
+        return SubscriptionStatusDto.From(subscription, pending);
+    }
+
     public async Task<IReadOnlyDictionary<int, Subscription>> GetAllByOrganizationAsync() =>
         (await _subscriptions.GetAllAsync()).ToDictionary(s => s.OrganizationId);
 

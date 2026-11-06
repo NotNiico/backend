@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -193,6 +194,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id}/role")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> UpdateRole(int id, [FromBody] UpdateUserRoleDto dto)
     {
@@ -214,6 +216,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id}/deactivate")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Deactivate(int id)
     {
@@ -232,6 +235,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id}/activate")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Activate(int id)
     {
@@ -251,6 +255,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost("invite")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Invite([FromBody] InviteUserDto dto)
     {
@@ -293,6 +298,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost("{id}/resend-invite")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> ResendInvite(int id)
     {

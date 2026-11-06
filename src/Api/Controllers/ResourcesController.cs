@@ -1,6 +1,7 @@
 namespace Api.Controllers;
 
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -85,6 +86,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Create([FromBody] CreateResourceDto dto)
     {
@@ -128,6 +130,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateResourceDto dto)
     {
@@ -173,6 +176,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -186,6 +190,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPost("{id}/image")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
     public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
@@ -233,6 +238,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpDelete("{id}/image")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> DeleteImage(int id)
     {

@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -108,6 +109,7 @@ public class ReservationsController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription(ForReservations = true)]
     public async Task<IActionResult> Create([FromBody] CreateReservationDto dto)
     {
         var orgId = GetOrganizationId();

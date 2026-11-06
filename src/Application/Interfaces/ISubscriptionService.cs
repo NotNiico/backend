@@ -9,6 +9,7 @@ public interface ISubscriptionService
 {
     Task<Subscription> GetAsync(int organizationId);
     Task<SubscriptionDto> GetDetailsAsync(int organizationId);
+    Task<SubscriptionStatusDto?> GetStatusAsync(int organizationId);
     Task<IReadOnlyDictionary<int, Subscription>> GetAllByOrganizationAsync();
     Task<SubscriptionCapabilities> GetAccessAsync(int organizationId);
     Task<string?> CheckLimitAsync(int organizationId, PlanLimit limit);

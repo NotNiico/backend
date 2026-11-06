@@ -99,6 +99,7 @@ public class AuthService : IAuthService
             : null;
         var coworkingEnabled = organization != null
             && (await _subscriptions.GetAccessAsync(organization.Id)).CoworkingEnabled;
+        var subscription = organization != null ? await _subscriptions.GetStatusAsync(organization.Id) : null;
 
         return new UserDto
         {
@@ -110,6 +111,7 @@ public class AuthService : IAuthService
             OrganizationId = user.OrganizationId,
             OrganizationName = organization?.Name,
             OrganizationCoworkingEnabled = coworkingEnabled,
+            Subscription = subscription,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
             InvitationPending = !user.IsActive && user.HasPendingInvitation,
