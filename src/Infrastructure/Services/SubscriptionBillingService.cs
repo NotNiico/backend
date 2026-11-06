@@ -48,8 +48,11 @@ public class SubscriptionBillingService : ISubscriptionBillingService
     public async Task PayAsync(int organizationId, int? planId, CardInput? card)
     {
         var (org, subscription) = await LoadAsync(organizationId);
-        if (card is not null) await SaveCardAsync(subscription, card);
+        await WithCardAsync(subscription, card, () => PayWithSavedCardAsync(org, subscription, planId));
+    }
 
+    private async Task PayWithSavedCardAsync(Organization org, Subscription subscription, int? planId)
+    {
         switch (subscription.Status)
         {
             case SubscriptionStatus.PastDue:
@@ -74,20 +77,33 @@ public class SubscriptionBillingService : ISubscriptionBillingService
         if (subscription.IsComplimentary) throw new InvalidOperationException(ManagedByOptimeet);
 
         var plan = await PaidPlanAsync(planId);
-        if (card is not null) await SaveCardAsync(subscription, card);
+        if (subscription.Status == SubscriptionStatus.PastDue)
+            throw new InvalidOperationException("Hay una factura pendiente: hace falta pagarla antes de cambiar de plan.");
 
-        switch (subscription.Status)
+        await WithCardAsync(subscription, card, () => subscription.Status == SubscriptionStatus.Active
+            ? ChangeActivePlanAsync(org, subscription, plan, byUserId)
+            : ActivateAsync(org, subscription, plan));
+    }
+
+    private async Task WithCardAsync(Subscription subscription, CardInput? card, Func<Task> charge)
+    {
+        if (card is null)
         {
-            case SubscriptionStatus.PastDue:
-                throw new InvalidOperationException("Hay una factura pendiente: hace falta pagarla antes de cambiar de plan.");
+            await charge();
+            return;
+        }
 
-            case SubscriptionStatus.Active:
-                await ChangeActivePlanAsync(org, subscription, plan, byUserId);
-                return;
-
-            default:
-                await ActivateAsync(org, subscription, plan);
-                return;
+        var previous = (subscription.CardBrand, subscription.CardLast4, subscription.CardToken);
+        await SaveCardAsync(subscription, card);
+        try
+        {
+            await charge();
+        }
+        catch (InvalidOperationException)
+        {
+            (subscription.CardBrand, subscription.CardLast4, subscription.CardToken) = previous;
+            await _subscriptions.SaveAsync(subscription, null);
+            throw;
         }
     }
 
