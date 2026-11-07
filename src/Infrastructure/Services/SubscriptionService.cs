@@ -73,7 +73,7 @@ public class SubscriptionService : ISubscriptionService
         return PlanLimits.Check(subscription.Plan, limit, await _subscriptions.GetUsageAsync(organizationId));
     }
 
-    public async Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int createdByUserId)
+    public async Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int? createdByUserId, string? note = null)
     {
         var plan = await ActivePlanAsync(planId);
 
@@ -96,7 +96,7 @@ public class SubscriptionService : ISubscriptionService
         }
 
         return await _orgs.CreateAsync(dto, subscription,
-            SubscriptionEvents.Of(SubscriptionEventKind.Created, null, plan.Id, createdByUserId));
+            SubscriptionEvents.Of(SubscriptionEventKind.Created, null, plan.Id, createdByUserId, note));
     }
 
     public async Task<Subscription> AssignPlanAsync(int organizationId, PlanAssignment assignment, int byUserId)

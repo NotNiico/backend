@@ -2,6 +2,7 @@ namespace Infrastructure.Services;
 
 using Application.Emails;
 using Application.Interfaces;
+using Application.Subscriptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using System.Net;
@@ -70,6 +71,26 @@ public class EmailService : IEmailService
             $"<p>Fuiste invitado a unirte a <strong>{organizationName}</strong> en Optimeet.</p>" +
             $"<p><a href=\"{activationLink}\">Activá tu cuenta</a></p>" +
             $"<p>Este link expira en 72 horas.</p>");
+
+    public Task SendOrganizationSignupAsync(string to, string fullName, string organizationName, string activationLink, string? trialEndsText)
+    {
+        var paragraphs = new List<string>
+        {
+            Greeting(fullName),
+            EmailTemplates.Paragraph(
+                $"Registraste <strong>{EmailTemplates.Encode(organizationName)}</strong> en Optimeet. " +
+                "Para entrar al panel, activá tu cuenta y elegí una contraseña."),
+        };
+        if (trialEndsText is not null)
+            paragraphs.Add(EmailTemplates.Paragraph(
+                $"La prueba gratuita dura hasta el <strong>{EmailTemplates.Encode(trialEndsText)}</strong>. " +
+                "En Mi plan podés ver qué incluye y elegir un plan cuando quieras."));
+        paragraphs.Add(EmailTemplates.Paragraph(
+            $"El enlace vence en {OrganizationSignup.ActivationHours} horas. Si no registraste esta empresa, podés ignorar este email."));
+
+        return SendAsync(to, "Activá tu cuenta de Optimeet",
+            EmailTemplates.Render("Activá tu cuenta", paragraphs, ("Activar mi cuenta", activationLink)));
+    }
 
     public Task SendPasswordResetAsync(string to, string fullName, string resetLink) =>
         SendAsync(to, "Recuperá tu contraseña",

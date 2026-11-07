@@ -87,6 +87,14 @@ public class AuthController : ControllerBase
         }
     }
 
+    [HttpPost("register/organization")]
+    [EnableRateLimiting(CredentialsPolicy)]
+    public async Task<IActionResult> RegisterOrganization([FromBody] RegisterOrganizationDto dto)
+    {
+        await _authService.RegisterOrganizationAsync(dto);
+        return Ok(new { message = "En unos minutos llega un email con el enlace para activar la cuenta." });
+    }
+
     [HttpPost("activate")]
     [EnableRateLimiting(CredentialsPolicy)]
     public async Task<IActionResult> Activate([FromBody] ActivateAccountDto dto)

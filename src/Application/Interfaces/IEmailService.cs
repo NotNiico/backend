@@ -6,6 +6,7 @@ public interface IEmailService
 {
     Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword, string? trialEndsText = null);
     Task SendInvitationAsync(string to, string fullName, string organizationName, string activationLink);
+    Task SendOrganizationSignupAsync(string to, string fullName, string organizationName, string activationLink, string? trialEndsText);
     Task SendPasswordResetAsync(string to, string fullName, string resetLink);
     Task SendEmailVerificationAsync(string to, string fullName, string verificationLink);
     Task SendEmailChangeConfirmationAsync(string to, string fullName, string confirmationLink);
