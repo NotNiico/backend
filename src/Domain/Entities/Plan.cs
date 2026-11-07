@@ -4,6 +4,7 @@ public class Plan
 {
     public const string DemoCode = "Demo";
     public const string LiteCode = "Lite";
+    public const string ProCode = "Pro";
     public const string PremiumCode = "Premium";
 
     public int Id { get; set; }
