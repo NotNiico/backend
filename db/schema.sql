@@ -478,7 +478,8 @@ ALTER TABLE dbo.Plans WITH NOCHECK ADD CONSTRAINT CK_Plans_TrialDays CHECK (([Tr
 INSERT INTO dbo.Plans (Code, Name, MonthlyPrice, MaxSpaces, MaxResources, MaxUsers, CoworkingEnabled, CheckinEnabled, ReportsEnabled, TrialDays, SortOrder) VALUES
 	('Demo', 'Demo', 0, 3, 3, 10, 1, 1, 1, 30, 1),
 	('Lite', 'Lite', 59900, 10, 10, 50, 0, 0, 0, NULL, 2),
-	('Premium', 'Premium', 179900, NULL, NULL, NULL, 1, 1, 1, NULL, 3);
+	('Pro', 'Pro', 109900, 25, 25, 150, 0, 1, 1, NULL, 3),
+	('Premium', 'Premium', 179900, NULL, NULL, NULL, 1, 1, 1, NULL, 4);
 
 
 -- dbo.Subscriptions definition
