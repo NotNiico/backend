@@ -10,6 +10,7 @@ public interface IAuthService
     Task LogoutAsync(string refreshToken);
     Task<UserDto?> GetCurrentUserAsync(int userId);
     Task<AuthResponseDto> RegisterExternalAsync(RegisterExternalDto dto);
+    Task RegisterOrganizationAsync(RegisterOrganizationDto dto);
     Task<AuthResponseDto> ActivateAccountAsync(ActivateAccountDto dto);
     Task ForgotPasswordAsync(ForgotPasswordDto dto);
     Task ResetPasswordAsync(ResetPasswordDto dto);

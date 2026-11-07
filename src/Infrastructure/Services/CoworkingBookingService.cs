@@ -19,6 +19,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     private readonly ICheckinRepository _checkins;
     private readonly IPaymentGateway _gateway;
     private readonly IReservationNotifier _notifier;
+    private readonly ISubscriptionService _subscriptions;
     private readonly TimeProvider _clock;
     private readonly IConfiguration _config;
     private readonly ILogger<CoworkingBookingService> _logger;
@@ -32,6 +33,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         ICheckinRepository checkins,
         IPaymentGateway gateway,
         IReservationNotifier notifier,
+        ISubscriptionService subscriptions,
         TimeProvider clock,
         IConfiguration config,
         ILogger<CoworkingBookingService> logger)
@@ -44,6 +46,7 @@ public class CoworkingBookingService : ICoworkingBookingService
         _checkins = checkins;
         _gateway = gateway;
         _notifier = notifier;
+        _subscriptions = subscriptions;
         _clock = clock;
         _config = config;
         _logger = logger;
@@ -224,8 +227,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     {
         await _reservations.UpdateStatusAsync(reservationId, "Confirmed", organizationId);
 
-        var org = await _orgs.GetByIdAsync(organizationId);
-        if (org?.CheckinEnabled != true) return;
+        if (!(await _subscriptions.GetAccessAsync(organizationId)).CheckinEnabled) return;
 
         if (await _checkins.GetByReservationIdAsync(reservationId, organizationId) != null) return;
 

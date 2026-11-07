@@ -2,9 +2,11 @@ namespace Infrastructure.Auth;
 
 using Application.DTOs;
 using Application.DTOs.Auth;
+using Application.DTOs.Organizations;
 using Application.Exceptions;
 using Application.Interfaces;
 using Application.Security;
+using Application.Subscriptions;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -18,6 +20,7 @@ public class AuthService : IAuthService
     private readonly IRefreshTokenRepository _refreshTokenRepo;
     private readonly IUserTokenRepository _userTokenRepo;
     private readonly IEmailService _emailService;
+    private readonly ISubscriptionService _subscriptions;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -28,6 +31,7 @@ public class AuthService : IAuthService
         IRefreshTokenRepository refreshTokenRepo,
         IUserTokenRepository userTokenRepo,
         IEmailService emailService,
+        ISubscriptionService subscriptions,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -37,6 +41,7 @@ public class AuthService : IAuthService
         _refreshTokenRepo = refreshTokenRepo;
         _userTokenRepo = userTokenRepo;
         _emailService = emailService;
+        _subscriptions = subscriptions;
         _config = config;
         _clock = clock;
     }
@@ -94,6 +99,9 @@ public class AuthService : IAuthService
         var organization = user.OrganizationId is int orgId
             ? await _orgRepo.GetByIdAsync(orgId)
             : null;
+        var coworkingEnabled = organization != null
+            && (await _subscriptions.GetAccessAsync(organization.Id)).CoworkingEnabled;
+        var subscription = organization != null ? await _subscriptions.GetStatusAsync(organization.Id) : null;
 
         return new UserDto
         {
@@ -104,7 +112,8 @@ public class AuthService : IAuthService
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
             OrganizationName = organization?.Name,
-            OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false,
+            OrganizationCoworkingEnabled = coworkingEnabled,
+            Subscription = subscription,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
             InvitationPending = !user.IsActive && user.HasPendingInvitation,
@@ -134,6 +143,57 @@ public class AuthService : IAuthService
         return await BuildResponseAsync(created!);
     }
 
+    public async Task RegisterOrganizationAsync(RegisterOrganizationDto dto)
+    {
+        var email = dto.Email.Trim();
+        var existing = await _userRepo.GetByEmailAsync(email);
+        if (existing != null)
+        {
+            if (OrganizationSignup.CanResendActivation(existing))
+                await SendSignupActivationAsync(existing.Id, existing.Email, existing.FullName, existing.OrganizationId!.Value);
+            return;
+        }
+
+        var organization = new CreateOrganizationDto
+        {
+            Name = dto.OrganizationName.Trim(),
+            Type = OrganizationSignup.OrganizationType
+        };
+        var organizationId = await _subscriptions.CreateOrganizationAsync(organization, null, null, OrganizationSignup.EventNote);
+
+        var fullName = dto.FullName.Trim();
+        var userId = await _userRepo.CreateAsync(new User
+        {
+            OrganizationId = organizationId,
+            RoleId = (int)RoleType.Administrador,
+            Email = email,
+            FullName = fullName,
+            PasswordHash = string.Empty,
+            IsActive = false,
+            MustChangePassword = false
+        });
+
+        await SendSignupActivationAsync(userId, email, fullName, organizationId);
+    }
+
+    private async Task SendSignupActivationAsync(int userId, string email, string fullName, int organizationId)
+    {
+        var organization = await _orgRepo.GetByIdAsync(organizationId);
+        if (organization is not { IsActive: true }) return;
+
+        var (token, hash) = OneTimeToken.New();
+        await _userTokenRepo.IssueAsync(userId, UserTokenPurpose.Invitation, hash,
+            _clock.UtcNow().AddHours(OrganizationSignup.ActivationHours));
+
+        var subscription = await _subscriptions.GetAsync(organizationId);
+        var trialEndsText = subscription is { Status: SubscriptionStatus.Trial, TrialEndsAt: DateTime trialEndsAt }
+            ? SubscriptionSchedule.DateText(trialEndsAt, organization.TimeZoneId)
+            : null;
+
+        var activationLink = $"{_config["Frontend:BaseUrl"] ?? "http://localhost:5173"}/activate?token={Uri.EscapeDataString(token)}";
+        await _emailService.SendOrganizationSignupAsync(email, fullName, organization.Name, activationLink, trialEndsText);
+    }
+
     public async Task<AuthResponseDto> ActivateAccountAsync(ActivateAccountDto dto)
     {
         var token = await _userTokenRepo.GetUnusedAsync(OneTimeToken.Hash(dto.Token), UserTokenPurpose.Invitation);
@@ -142,7 +202,7 @@ public class AuthService : IAuthService
             throw new Exception("Token de activación inválido.");
 
         if (token.ExpiresAt < _clock.UtcNow())
-            throw new Exception("El token de activación expiró. Solicitá un reenvío al administrador.");
+            throw new Exception("El enlace de activación venció. Si te invitaron, pedile un reenvío al administrador; si registraste tu empresa, volvé a registrarla con el mismo email y te llega uno nuevo.");
 
         await _userRepo.ActivateAsync(token.UserId, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));
         await _userTokenRepo.MarkUsedAsync(token.Id, _clock.UtcNow());

@@ -1,5 +1,6 @@
 namespace Application.DTOs.Organizations;
 
+using Application.DTOs.Subscriptions;
 using Domain.Entities;
 
 public class OrganizationDto
@@ -19,6 +20,14 @@ public class OrganizationDto
     public decimal? CommissionPercent { get; set; }
     public DateTime CreatedAt { get; set; }
     public int UserCount { get; set; }
+    public SubscriptionSummaryDto? Subscription { get; set; }
+
+    public static OrganizationDto From(Organization o, Subscription? subscription)
+    {
+        var dto = From(o);
+        dto.Subscription = subscription is null ? null : SubscriptionSummaryDto.From(subscription);
+        return dto;
+    }
 
     public static OrganizationDto From(Organization o) => new()
     {

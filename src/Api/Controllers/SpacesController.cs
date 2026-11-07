@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -9,6 +10,7 @@ using Application.Exceptions;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Scheduling;
+using Application.Subscriptions;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -23,20 +25,20 @@ public class SpacesController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ISpaceImageRepository _imageRepo;
     private readonly IFileStorage _storage;
-    private readonly IOrganizationRepository _orgRepo;
+    private readonly ISubscriptionService _subscriptions;
 
     public SpacesController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
         ISpaceImageRepository imageRepo,
         IFileStorage storage,
-        IOrganizationRepository orgRepo)
+        ISubscriptionService subscriptions)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
         _imageRepo = imageRepo;
         _storage = storage;
-        _orgRepo = orgRepo;
+        _subscriptions = subscriptions;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -46,8 +48,8 @@ public class SpacesController : ControllerBase
         if (!isCoworking || wasCoworking)
             return null;
 
-        var organization = await _orgRepo.GetByIdAsync(orgId);
-        return CoworkingPublishing.ValidateSpace(organization?.CoworkingPublicEnabled ?? false, wasCoworking, isCoworking);
+        var access = await _subscriptions.GetAccessAsync(orgId);
+        return CoworkingPublishing.ValidateSpace(access.CoworkingEnabled, wasCoworking, isCoworking);
     }
 
     private SpaceDto ToDto(Space s) => new()
@@ -102,6 +104,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Create([FromBody] CreateSpaceDto dto)
     {
@@ -115,6 +118,9 @@ public class SpacesController : ControllerBase
 
         if (await ValidateCoworkingAsync(orgId, false, dto.IsCoworking) is string coworkingError)
             return BadRequest(new { message = coworkingError });
+
+        if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var space = new Space
         {
@@ -148,6 +154,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSpaceDto dto)
     {
@@ -159,6 +166,10 @@ public class SpacesController : ControllerBase
 
         if (await ValidateCoworkingAsync(orgId, existing.IsCoworking, dto.IsCoworking) is string coworkingError)
             return BadRequest(new { message = coworkingError });
+
+        if (!existing.IsActive && dto.IsActive
+            && await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         existing.Name = dto.Name;
         existing.Description = dto.Description;
@@ -193,6 +204,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -238,6 +250,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPost("{id}/images")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
     public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
@@ -294,6 +307,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpDelete("{id}/images/{imageId}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> DeleteImage(int id, int imageId)
     {

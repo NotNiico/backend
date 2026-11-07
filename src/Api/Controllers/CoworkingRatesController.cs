@@ -1,6 +1,7 @@
 namespace Api.Controllers;
 
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -42,6 +43,7 @@ public class CoworkingRatesController : ControllerBase
     }
 
     [HttpPut("space/{spaceId}")]
+    [RequireActiveSubscription]
     public async Task<IActionResult> Upsert(int spaceId, [FromBody] UpsertCoworkingRateDto dto)
     {
         var orgId = GetOrganizationId();
@@ -75,6 +77,7 @@ public class CoworkingRatesController : ControllerBase
     }
 
     [HttpDelete("space/{spaceId}")]
+    [RequireActiveSubscription]
     public async Task<IActionResult> Delete(int spaceId)
     {
         var deleted = await _rateRepo.DeleteBySpaceIdAsync(spaceId, GetOrganizationId());

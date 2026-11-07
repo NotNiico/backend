@@ -1,12 +1,14 @@
 namespace Api.Controllers;
 
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
 using Application.Scheduling;
+using Application.Subscriptions;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -18,15 +20,18 @@ public class ResourcesController : ControllerBase
     private readonly IResourceRepository _resourceRepo;
     private readonly IReservationRepository _reservationRepo;
     private readonly IFileStorage _storage;
+    private readonly ISubscriptionService _subscriptions;
 
     public ResourcesController(
         IResourceRepository resourceRepo,
         IReservationRepository reservationRepo,
-        IFileStorage storage)
+        IFileStorage storage,
+        ISubscriptionService subscriptions)
     {
         _resourceRepo = resourceRepo;
         _reservationRepo = reservationRepo;
         _storage = storage;
+        _subscriptions = subscriptions;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -81,6 +86,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Create([FromBody] CreateResourceDto dto)
     {
@@ -104,6 +110,9 @@ public class ResourcesController : ControllerBase
         if (ValidateLimits(resource) is { } limitsError)
             return BadRequest(new { message = limitsError });
 
+        if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Resources) is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
+
         var id = await _resourceRepo.CreateAsync(resource);
 
         var hours = BusinessHoursPolicy.Default(id);
@@ -121,6 +130,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateResourceDto dto)
     {
@@ -129,6 +139,10 @@ public class ResourcesController : ControllerBase
 
         if (existing == null)
             return NotFound(new { message = "Recurso no encontrado." });
+
+        if (!existing.IsActive && dto.IsActive
+            && await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Resources) is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         existing.Name = dto.Name;
         existing.Category = dto.Category;
@@ -162,6 +176,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -175,6 +190,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpPost("{id}/image")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
     public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
@@ -222,6 +238,7 @@ public class ResourcesController : ControllerBase
     }
 
     [HttpDelete("{id}/image")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> DeleteImage(int id)
     {

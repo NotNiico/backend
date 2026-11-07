@@ -445,3 +445,162 @@ WITH (LEDGER = ON (APPEND_ONLY = ON));
 ALTER TABLE dbo.LedgerEntries WITH NOCHECK ADD CONSTRAINT CK_LedgerEntries_Account CHECK (([Account]='Platform' OR [Account]='Organization'));
 ALTER TABLE dbo.LedgerEntries WITH NOCHECK ADD CONSTRAINT CK_LedgerEntries_Kind CHECK (([Kind]='Payout' OR [Kind]='CommissionReversal' OR [Kind]='Refund' OR [Kind]='Commission' OR [Kind]='Sale'));
 
+
+-- dbo.Plans definition
+
+-- Drop table
+
+-- DROP TABLE dbo.Plans;
+
+CREATE TABLE dbo.Plans (
+	Id int IDENTITY(1,1) NOT NULL,
+	Code nvarchar(20) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	Name nvarchar(50) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	MonthlyPrice decimal(10,2) NOT NULL,
+	Currency nvarchar(10) COLLATE Modern_Spanish_CI_AS DEFAULT 'ARS' NOT NULL,
+	MaxSpaces int NULL,
+	MaxResources int NULL,
+	MaxUsers int NULL,
+	CoworkingEnabled bit NOT NULL,
+	CheckinEnabled bit NOT NULL,
+	ReportsEnabled bit NOT NULL,
+	TrialDays int NULL,
+	SortOrder int NOT NULL,
+	IsActive bit DEFAULT 1 NOT NULL,
+	UpdatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CONSTRAINT PK_Plans PRIMARY KEY (Id),
+	CONSTRAINT UQ_Plans_Code UNIQUE (Code)
+);
+ALTER TABLE dbo.Plans WITH NOCHECK ADD CONSTRAINT CK_Plans_MonthlyPrice CHECK (([MonthlyPrice]>=(0) AND [MonthlyPrice]=round([MonthlyPrice],(0))));
+ALTER TABLE dbo.Plans WITH NOCHECK ADD CONSTRAINT CK_Plans_Limits CHECK ((([MaxSpaces] IS NULL OR [MaxSpaces]>=(0)) AND ([MaxResources] IS NULL OR [MaxResources]>=(0)) AND ([MaxUsers] IS NULL OR [MaxUsers]>=(1))));
+ALTER TABLE dbo.Plans WITH NOCHECK ADD CONSTRAINT CK_Plans_TrialDays CHECK (([TrialDays] IS NULL OR [TrialDays]>=(1) AND [TrialDays]<=(365)));
+
+INSERT INTO dbo.Plans (Code, Name, MonthlyPrice, MaxSpaces, MaxResources, MaxUsers, CoworkingEnabled, CheckinEnabled, ReportsEnabled, TrialDays, SortOrder) VALUES
+	('Demo', 'Demo', 0, 3, 3, 10, 1, 1, 1, 30, 1),
+	('Lite', 'Lite', 59900, 10, 10, 50, 0, 0, 0, NULL, 2),
+	('Pro', 'Pro', 109900, 25, 25, 150, 0, 1, 1, NULL, 3),
+	('Premium', 'Premium', 179900, NULL, NULL, NULL, 1, 1, 1, NULL, 4);
+
+
+-- dbo.Subscriptions definition
+
+-- Drop table
+
+-- DROP TABLE dbo.Subscriptions;
+
+CREATE TABLE dbo.Subscriptions (
+	Id int IDENTITY(1,1) NOT NULL,
+	OrganizationId int NOT NULL,
+	PlanId int NOT NULL,
+	Status nvarchar(20) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	CurrentPeriodStart datetime2 NOT NULL,
+	CurrentPeriodEnd datetime2 NOT NULL,
+	TrialEndsAt datetime2 NULL,
+	PendingPlanId int NULL,
+	CancelAtPeriodEnd bit DEFAULT 0 NOT NULL,
+	IsComplimentary bit DEFAULT 0 NOT NULL,
+	CustomMonthlyPrice decimal(10,2) NULL,
+	SuspendedAt datetime2 NULL,
+	SuspensionReason nvarchar(20) COLLATE Modern_Spanish_CI_AS NULL,
+	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	UpdatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CardBrand nvarchar(20) COLLATE Modern_Spanish_CI_AS NULL,
+	CardLast4 char(4) COLLATE Modern_Spanish_CI_AS NULL,
+	CardToken nvarchar(100) COLLATE Modern_Spanish_CI_AS NULL,
+	CONSTRAINT PK_Subscriptions PRIMARY KEY (Id),
+	CONSTRAINT UQ_Subscriptions_Organization UNIQUE (OrganizationId),
+	CONSTRAINT FK_Subscriptions_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
+	CONSTRAINT FK_Subscriptions_Plans FOREIGN KEY (PlanId) REFERENCES dbo.Plans(Id),
+	CONSTRAINT FK_Subscriptions_PendingPlan FOREIGN KEY (PendingPlanId) REFERENCES dbo.Plans(Id)
+);
+ CREATE NONCLUSTERED INDEX IX_Subscriptions_Status_PeriodEnd ON dbo.Subscriptions (  Status ASC  , CurrentPeriodEnd ASC  )
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ALTER TABLE dbo.Subscriptions WITH NOCHECK ADD CONSTRAINT CK_Subscriptions_Status CHECK (([Status]='Cancelled' OR [Status]='Suspended' OR [Status]='PastDue' OR [Status]='Active' OR [Status]='Trial'));
+ALTER TABLE dbo.Subscriptions WITH NOCHECK ADD CONSTRAINT CK_Subscriptions_SuspensionReason CHECK (([SuspensionReason] IS NULL OR ([SuspensionReason]='Manual' OR [SuspensionReason]='PaymentFailed' OR [SuspensionReason]='TrialEnded')));
+ALTER TABLE dbo.Subscriptions WITH NOCHECK ADD CONSTRAINT CK_Subscriptions_Period CHECK (([CurrentPeriodStart]<[CurrentPeriodEnd]));
+ALTER TABLE dbo.Subscriptions WITH NOCHECK ADD CONSTRAINT CK_Subscriptions_CustomPrice CHECK (([CustomMonthlyPrice] IS NULL OR [CustomMonthlyPrice]>=(0) AND [CustomMonthlyPrice]=round([CustomMonthlyPrice],(0))));
+
+
+-- dbo.SubscriptionEvents definition
+
+-- Drop table
+
+-- DROP TABLE dbo.SubscriptionEvents;
+
+CREATE TABLE dbo.SubscriptionEvents (
+	Id int IDENTITY(1,1) NOT NULL,
+	SubscriptionId int NOT NULL,
+	Kind nvarchar(30) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	FromPlanId int NULL,
+	ToPlanId int NULL,
+	Note nvarchar(200) COLLATE Modern_Spanish_CI_AS NULL,
+	CreatedByUserId int NULL,
+	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CONSTRAINT PK_SubscriptionEvents PRIMARY KEY (Id),
+	CONSTRAINT FK_SubscriptionEvents_Subscriptions FOREIGN KEY (SubscriptionId) REFERENCES dbo.Subscriptions(Id),
+	CONSTRAINT FK_SubscriptionEvents_FromPlan FOREIGN KEY (FromPlanId) REFERENCES dbo.Plans(Id),
+	CONSTRAINT FK_SubscriptionEvents_ToPlan FOREIGN KEY (ToPlanId) REFERENCES dbo.Plans(Id),
+	CONSTRAINT FK_SubscriptionEvents_Users FOREIGN KEY (CreatedByUserId) REFERENCES dbo.Users(Id)
+);
+ CREATE NONCLUSTERED INDEX IX_SubscriptionEvents_Subscription_CreatedAt ON dbo.SubscriptionEvents (  SubscriptionId ASC  , CreatedAt ASC  )
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ALTER TABLE dbo.SubscriptionEvents WITH NOCHECK ADD CONSTRAINT CK_SubscriptionEvents_Kind CHECK (([Kind]='Cancelled' OR [Kind]='Reactivated' OR [Kind]='Suspended' OR [Kind]='PaymentFailed' OR [Kind]='Renewed' OR [Kind]='TrialEndingNotified' OR [Kind]='TrialExtended' OR [Kind]='PlanScheduled' OR [Kind]='PlanChanged' OR [Kind]='Created'));
+
+
+-- dbo.SubscriptionInvoices definition
+
+-- Drop table
+
+-- DROP TABLE dbo.SubscriptionInvoices;
+
+CREATE TABLE dbo.SubscriptionInvoices (
+	Id int IDENTITY(1,1) NOT NULL,
+	SubscriptionId int NOT NULL,
+	OrganizationId int NOT NULL,
+	Number nvarchar(30) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	PlanId int NOT NULL,
+	Kind nvarchar(20) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	PeriodStart datetime2 NOT NULL,
+	PeriodEnd datetime2 NOT NULL,
+	Amount decimal(10,2) NOT NULL,
+	Currency nvarchar(10) COLLATE Modern_Spanish_CI_AS DEFAULT 'ARS' NOT NULL,
+	Status nvarchar(20) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	Provider nvarchar(20) COLLATE Modern_Spanish_CI_AS DEFAULT 'Simulated' NOT NULL,
+	ProviderPaymentId nvarchar(100) COLLATE Modern_Spanish_CI_AS NULL,
+	StatusDetail nvarchar(50) COLLATE Modern_Spanish_CI_AS NULL,
+	CardBrand nvarchar(20) COLLATE Modern_Spanish_CI_AS NULL,
+	CardLast4 char(4) COLLATE Modern_Spanish_CI_AS NULL,
+	AttemptCount int DEFAULT 0 NOT NULL,
+	DueAt datetime2 NOT NULL,
+	PaidAt datetime2 NULL,
+	PaidOutOfBand bit DEFAULT 0 NOT NULL,
+	MarkedPaidByUserId int NULL,
+	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CONSTRAINT PK_SubscriptionInvoices PRIMARY KEY (Id),
+	CONSTRAINT UQ_SubscriptionInvoices_Number UNIQUE (Number),
+	CONSTRAINT FK_SubscriptionInvoices_Subscriptions FOREIGN KEY (SubscriptionId) REFERENCES dbo.Subscriptions(Id),
+	CONSTRAINT FK_SubscriptionInvoices_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
+	CONSTRAINT FK_SubscriptionInvoices_Plans FOREIGN KEY (PlanId) REFERENCES dbo.Plans(Id),
+	CONSTRAINT FK_SubscriptionInvoices_Users FOREIGN KEY (MarkedPaidByUserId) REFERENCES dbo.Users(Id)
+);
+ CREATE NONCLUSTERED INDEX IX_SubscriptionInvoices_Organization_CreatedAt ON dbo.SubscriptionInvoices (  OrganizationId ASC  , CreatedAt ASC  )
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ CREATE NONCLUSTERED INDEX IX_SubscriptionInvoices_Status_DueAt ON dbo.SubscriptionInvoices (  Status ASC  , DueAt ASC  )
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ CREATE UNIQUE NONCLUSTERED INDEX UX_SubscriptionInvoices_RenewalPerPeriod ON dbo.SubscriptionInvoices (  SubscriptionId ASC  , PeriodStart ASC  )
+	 WHERE  ([Kind]='Renewal')
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ CREATE UNIQUE NONCLUSTERED INDEX UX_SubscriptionInvoices_OnePendingPerSubscription ON dbo.SubscriptionInvoices (  SubscriptionId ASC  )
+	 WHERE  ([Status]='Pending')
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ALTER TABLE dbo.SubscriptionInvoices WITH NOCHECK ADD CONSTRAINT CK_SubscriptionInvoices_Kind CHECK (([Kind]='Upgrade' OR [Kind]='Renewal' OR [Kind]='Activation'));
+ALTER TABLE dbo.SubscriptionInvoices WITH NOCHECK ADD CONSTRAINT CK_SubscriptionInvoices_Status CHECK (([Status]='Void' OR [Status]='Paid' OR [Status]='Pending'));
+ALTER TABLE dbo.SubscriptionInvoices WITH NOCHECK ADD CONSTRAINT CK_SubscriptionInvoices_Amount CHECK (([Amount]>=(0)));
+ALTER TABLE dbo.SubscriptionInvoices WITH NOCHECK ADD CONSTRAINT CK_SubscriptionInvoices_Period CHECK (([PeriodStart]<[PeriodEnd]));
+
