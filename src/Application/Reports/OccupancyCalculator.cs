@@ -164,7 +164,7 @@ public static class OccupancyCalculator
 
     private static AttendanceDto? BuildAttendance(List<ReportReservation> confirmed, DateTime nowUtc)
     {
-        var expected = confirmed.Where(r => r.HasCheckin && r.EndTime <= nowUtc).ToList();
+        var expected = confirmed.Where(r => r.HasCheckin && !r.IsExternal && r.EndTime <= nowUtc).ToList();
         if (expected.Count == 0) return null;
 
         var noShows = expected.Where(r => r.CheckedInAt is null).ToList();
@@ -182,7 +182,7 @@ public static class OccupancyCalculator
     }
 
     private static bool IsNoShow(ReportReservation r, DateTime nowUtc) =>
-        r.Status == Confirmed && r.HasCheckin && r.CheckedInAt is null && r.EndTime <= nowUtc;
+        r.Status == Confirmed && r.HasCheckin && !r.IsExternal && r.CheckedInAt is null && r.EndTime <= nowUtc;
 
     private static List<PeakHourDto> BuildPeakHours(List<LocalReservation> spaceRows, DateTime from, DateTime to)
     {
