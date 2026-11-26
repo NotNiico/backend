@@ -84,7 +84,7 @@ La base se arma con cuatro scripts, en este orden:
 
 | Orden | Script | Qué hace |
 |-------|--------|----------|
-| 1 | [`db/schema.sql`](db/schema.sql) | Crea 16 tablas con sus claves, índices y restricciones. No trae datos. |
+| 1 | [`db/schema.sql`](db/schema.sql) | Crea 20 tablas con sus claves, índices y restricciones, y carga los cuatro planes (Demo, Lite, Pro y Premium). No trae otros datos. |
 | 2 | [`migrations/18_payouts.sql`](migrations/18_payouts.sql) | Crea `PayoutAccounts` y `Payouts` y agrega `LedgerEntries.PayoutId`. El dump no los incluye. |
 | 3 | [`migrations/19_payout_notices.sql`](migrations/19_payout_notices.sql) | Crea `PayoutNotices`. El dump no la incluye. |
 | 4 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
@@ -96,7 +96,7 @@ Los cuatro se pueden volver a ejecutar sin romper nada: las migraciones avisan s
 Desde la carpeta `backend/`, con autenticación de Windows (`-E`). Si tu servidor es una instancia con nombre, reemplazá `localhost` por su nombre, por ejemplo `localhost\SQLEXPRESS`:
 
 ```powershell
-sqlcmd -S localhost -E -C -Q "CREATE DATABASE BUSINESS_MANAGEMENT_DB"
+sqlcmd -S localhost -E -C -Q "CREATE DATABASE BUSINESS_MANAGEMENT_DB COLLATE Modern_Spanish_CI_AS"
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\schema.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\18_payouts.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\19_payout_notices.sql
@@ -121,6 +121,12 @@ Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/see
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_demo.sql
+```
+
+El seed no crea las suscripciones de sus organizaciones. Después de cargarlo, ejecutá la migración 20, que les asigna Premium de cortesía a las organizaciones que no tienen una:
+
+```powershell
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\20_subscriptions.sql
 ```
 
 | Rol | Email | Contraseña | Organización |
