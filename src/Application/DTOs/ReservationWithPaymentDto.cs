@@ -24,6 +24,7 @@ public class ReservationWithPaymentDto : ReservationDto
         Status = r.Status,
         CreatedAt = r.CreatedAt,
         HasCheckin = r.HasCheckin,
+        CheckedInAt = r.CheckedInAt,
         ApprovalComments = r.Approval?.Comments,
         ApprovalDecidedAt = r.Approval?.DecidedAt,
         ApproverName = r.Approval?.Approver?.FullName
