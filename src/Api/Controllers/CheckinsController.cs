@@ -77,6 +77,9 @@ public class CheckinsController : ControllerBase
             return Conflict(new { message = "El check-in ya fue realizado.", checkedInAt = checkin.CheckedInAt });
 
         var reservation = await _reservationRepo.GetByIdAsync(checkin.ReservationId, orgId);
+        if (reservation != null && reservation.UserId != GetUserId())
+            return Forbid();
+
         if (reservation == null || reservation.Status != "Confirmed")
             return BadRequest(new { message = "La reserva no está confirmada." });
 

@@ -190,6 +190,17 @@ public class OccupancyCalculatorTests
     }
 
     [Fact]
+    public void Coworking_bookings_are_never_expected_to_check_in()
+    {
+        var report = Build(
+            [Booking(Monday.AddHours(9), Monday.AddHours(10), external: true, hasCheckin: true)],
+            [Space()]);
+
+        Assert.Null(report.Summary.Attendance);
+        Assert.Equal(0, report.Spaces[0].NoShows);
+    }
+
+    [Fact]
     public void A_booking_that_has_not_finished_is_not_a_no_show()
     {
         var report = OccupancyCalculator.Build(

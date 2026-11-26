@@ -4,7 +4,9 @@ Scripts para armar la base de datos desde cero. El orden completo de instalació
 
 ## `schema.sql`
 
-Dump del esquema exportado desde DBeaver (o SSMS): `CREATE TABLE`, claves primarias/foráneas, índices y restricciones. **No trae datos.**
+Dump del esquema exportado desde DBeaver (o SSMS): `CREATE TABLE`, claves primarias/foráneas, índices y restricciones. **Solo trae los cuatro planes** (Demo, Lite, Pro y Premium), que la API necesita para crear organizaciones.
+
+La base tiene que crearse con la intercalación `Modern_Spanish_CI_AS`, que es la de las columnas del dump; con otra, `seed_demo.sql` falla por conflicto de intercalación.
 
 > No incluyas datos reales (emails, hashes de cuentas reales) ni secretos en este archivo: se versiona en el repo.
 
@@ -57,6 +59,8 @@ El archivo está en UTF-8 y tiene tildes: sin `-f 65001`, sqlcmd las guarda mal.
 | Apple | Check-in y coworking público habilitados, comisión por defecto (15 %), Av. Corrientes 1234, San Nicolás, CABA, sin cuenta para liquidaciones | Administrador, dos empleados activos y uno desactivado. Espacios: Sala Aconcagua, Auditorio Lanín (con aprobación), Puesto Coworking Palermo ($3.000/h, $18.000/día), Sala Coworking Corrientes (con aprobación, $5.000/h, $30.000/día) y Puesto Coworking Belgrano (coworking sin tarifa). Recursos: Proyector Epson (3, por horas), Notebook Lenovo (5, por días) y Cámara Logitech Rally (1, por horas, con aprobación). |
 | Microsoft | Sin check-in ni coworking | Administrador, un empleado y Sala Microsoft 1. |
 | Google | Coworking público, comisión 20 %, Defensa 1200, San Telmo, CABA, cuenta para liquidaciones cargada | Administrador, Escritorio San Telmo ($2.500/h, de 09:00 a 18:00) y tres reservas de coworking pagadas: una del mes anterior ya liquidada en la liquidación mensual y dos de los últimos días hábiles, que dejan $20.000 disponibles para liquidar. |
+
+El seed no crea las suscripciones de sus organizaciones, y sin suscripción la API responde "La organización no tiene una suscripción.". Después de cargarlo hay que ejecutar [`../migrations/20_subscriptions.sql`](../migrations/20_subscriptions.sql), que les asigna Premium de cortesía a las organizaciones que no tienen una.
 
 Además carga un SuperAdmin y dos clientes de coworking. Los usuarios y contraseñas están en el [README del backend](../README.md#datos-de-prueba-opcional).
 
