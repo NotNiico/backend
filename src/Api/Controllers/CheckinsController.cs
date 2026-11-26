@@ -67,11 +67,11 @@ public class CheckinsController : ControllerBase
         var orgId = GetOrganizationId();
 
         if (string.IsNullOrWhiteSpace(dto.QrToken))
-            return BadRequest(new { message = "QrToken requerido." });
+            return BadRequest(new { message = "Falta el código de check-in." });
 
         var checkin = await _checkinRepo.GetByQrTokenAsync(dto.QrToken, orgId);
         if (checkin == null)
-            return NotFound(new { message = "QR inválido." });
+            return NotFound(new { message = "Código de check-in inválido." });
 
         if (checkin.CheckedInAt != null)
             return Conflict(new { message = "El check-in ya fue realizado.", checkedInAt = checkin.CheckedInAt });

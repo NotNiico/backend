@@ -138,7 +138,7 @@ public class ApprovalsController : ControllerBase
         await _approvalRepo.DecideAsync(id, approverId, "Approved", dto.Comments);
         await _reservationRepo.UpdateStatusAsync(approval.ReservationId, "Confirmed", orgId);
 
-        // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
+        // El código de check-in solo se genera si la organización tiene el check-in habilitado.
         if ((await _subscriptions.GetAccessAsync(orgId)).CheckinEnabled)
         {
             var existingCheckin = await _checkinRepo.GetByReservationIdAsync(approval.ReservationId, orgId);

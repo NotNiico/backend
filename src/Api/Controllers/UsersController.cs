@@ -86,8 +86,9 @@ public class UsersController : ControllerBase
         {
             var organization = await _orgRepo.GetByIdAsync(orgId);
             dto.OrganizationName = organization?.Name;
-            dto.OrganizationCoworkingEnabled = organization != null
-                && (await _subscriptions.GetAccessAsync(orgId)).CoworkingEnabled;
+            var access = organization != null ? await _subscriptions.GetAccessAsync(orgId) : null;
+            dto.OrganizationCoworkingEnabled = access?.CoworkingEnabled ?? false;
+            dto.OrganizationReportsEnabled = access?.ReportsEnabled ?? false;
         }
 
         return Ok(dto);

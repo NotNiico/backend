@@ -19,6 +19,7 @@ public class ReservationDto
     public string Status { get; set; } = null!;
     public DateTime CreatedAt { get; set; }
     public bool HasCheckin { get; set; }
+    public DateTime? CheckedInAt { get; set; }
     public string? ApprovalComments { get; set; }
     public DateTime? ApprovalDecidedAt { get; set; }
     public string? ApproverName { get; set; }

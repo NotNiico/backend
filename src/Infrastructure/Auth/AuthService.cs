@@ -99,8 +99,7 @@ public class AuthService : IAuthService
         var organization = user.OrganizationId is int orgId
             ? await _orgRepo.GetByIdAsync(orgId)
             : null;
-        var coworkingEnabled = organization != null
-            && (await _subscriptions.GetAccessAsync(organization.Id)).CoworkingEnabled;
+        var access = organization != null ? await _subscriptions.GetAccessAsync(organization.Id) : null;
         var subscription = organization != null ? await _subscriptions.GetStatusAsync(organization.Id) : null;
 
         return new UserDto
@@ -112,7 +111,8 @@ public class AuthService : IAuthService
             Role = user.Role.Name,
             OrganizationId = user.OrganizationId,
             OrganizationName = organization?.Name,
-            OrganizationCoworkingEnabled = coworkingEnabled,
+            OrganizationCoworkingEnabled = access?.CoworkingEnabled ?? false,
+            OrganizationReportsEnabled = access?.ReportsEnabled ?? false,
             Subscription = subscription,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,

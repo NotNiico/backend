@@ -63,6 +63,7 @@ builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 builder.Services.AddScoped<IPlanRepository, PlanRepository>();
 builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddScoped<ISubscriptionInvoiceRepository, SubscriptionInvoiceRepository>();
+builder.Services.AddScoped<IReportRepository, ReportRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
