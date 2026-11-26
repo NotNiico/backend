@@ -12,6 +12,7 @@ public class UserDto
     public int? OrganizationId { get; set; }
     public string? OrganizationName { get; set; }
     public bool OrganizationCoworkingEnabled { get; set; }
+    public bool OrganizationReportsEnabled { get; set; }
     public SubscriptionStatusDto? Subscription { get; set; }
     public bool IsActive { get; set; }
     public bool MustChangePassword { get; set; }
