@@ -242,7 +242,7 @@ public class ReservationsController : ControllerBase
         }
         else
         {
-            // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
+            // El código de check-in solo se genera si la organización tiene el check-in habilitado.
             if ((await _subscriptions.GetAccessAsync(orgId)).CheckinEnabled)
             {
                 await _checkinRepo.CreateAsync(new Checkin

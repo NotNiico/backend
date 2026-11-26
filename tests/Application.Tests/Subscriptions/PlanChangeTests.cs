@@ -46,7 +46,7 @@ public class PlanChangeTests
     public void Going_from_pro_to_lite_loses_checkin_and_reports()
     {
         Assert.Equal(
-            "el check-in y los reportes de utilización",
+            "el check-in y los reportes de ocupación",
             PlanChange.JoinSpanish(PlanChange.LostFeatures(Pro, Lite)));
     }
 
@@ -82,7 +82,7 @@ public class PlanChangeTests
     public void Going_from_demo_to_lite_loses_coworking_checkin_and_reports()
     {
         Assert.Equal(
-            "el coworking público, el check-in y los reportes de utilización",
+            "el coworking público, el check-in y los reportes de ocupación",
             PlanChange.JoinSpanish(PlanChange.LostFeatures(Demo, Lite)));
     }
 

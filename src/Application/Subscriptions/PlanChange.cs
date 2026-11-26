@@ -16,7 +16,7 @@ public static class PlanChange
         var lost = new List<string>();
         if (from.CoworkingEnabled && !to.CoworkingEnabled) lost.Add("el coworking público");
         if (from.CheckinEnabled && !to.CheckinEnabled) lost.Add("el check-in");
-        if (from.ReportsEnabled && !to.ReportsEnabled) lost.Add("los reportes de utilización");
+        if (from.ReportsEnabled && !to.ReportsEnabled) lost.Add("los reportes de ocupación");
         return lost;
     }
 
