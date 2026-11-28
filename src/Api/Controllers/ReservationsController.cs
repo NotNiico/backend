@@ -140,6 +140,9 @@ public class ReservationsController : ControllerBase
             if (space == null)
                 return BadRequest(new { message = "Espacio no encontrado." });
 
+            if (!space.IsActive)
+                return BadRequest(new { message = "El espacio está dado de baja y no se puede reservar." });
+
             var zone = AppTimeZone.Resolve(org?.TimeZoneId);
 
             var outsideHours = BusinessHoursPolicy.Validate(
@@ -172,6 +175,9 @@ public class ReservationsController : ControllerBase
             var resource = await _resourceRepo.GetByIdAsync(dto.TargetId, orgId);
             if (resource == null)
                 return BadRequest(new { message = "Recurso no encontrado." });
+
+            if (!resource.IsActive)
+                return BadRequest(new { message = "El recurso está dado de baja y no se puede reservar." });
 
             var zone = AppTimeZone.Resolve(org?.TimeZoneId);
             var localStart = AppTimeZone.ToLocal(dto.StartTime, zone);
