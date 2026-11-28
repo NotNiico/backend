@@ -1,6 +1,7 @@
 namespace Infrastructure.Auth;
 
 using Application.DTOs;
+using Application.Auth;
 using Application.DTOs.Auth;
 using Application.DTOs.Organizations;
 using Application.Exceptions;
@@ -21,6 +22,7 @@ public class AuthService : IAuthService
     private readonly IUserTokenRepository _userTokenRepo;
     private readonly IEmailService _emailService;
     private readonly ISubscriptionService _subscriptions;
+    private readonly IExternalIdentityValidator _externalIdentities;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -32,6 +34,7 @@ public class AuthService : IAuthService
         IUserTokenRepository userTokenRepo,
         IEmailService emailService,
         ISubscriptionService subscriptions,
+        IExternalIdentityValidator externalIdentities,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -42,6 +45,7 @@ public class AuthService : IAuthService
         _userTokenRepo = userTokenRepo;
         _emailService = emailService;
         _subscriptions = subscriptions;
+        _externalIdentities = externalIdentities;
         _config = config;
         _clock = clock;
     }
@@ -58,7 +62,8 @@ public class AuthService : IAuthService
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
     {
         var user = await _userRepo.GetByEmailAsync(dto.Email);
-        var passwordMatches = BCrypt.Net.BCrypt.Verify(dto.Password, user?.PasswordHash ?? TimingHash);
+        var hasPassword = user is { HasPassword: true };
+        var passwordMatches = BCrypt.Net.BCrypt.Verify(dto.Password, hasPassword ? user!.PasswordHash : TimingHash) && hasPassword;
 
         if (user == null || !user.IsActive || !passwordMatches)
             throw new Exception("Credenciales inválidas.");
@@ -67,6 +72,43 @@ public class AuthService : IAuthService
             throw new Exception("Credenciales inválidas.");
 
         return await BuildResponseAsync(user);
+    }
+
+    public async Task<AuthResponseDto> ExternalLoginAsync(ExternalLoginDto dto)
+    {
+        if (!ExternalSignIn.TryParseProvider(dto.Provider, out var provider))
+            throw new InvalidOperationException(ExternalSignIn.NotConfigured);
+
+        var identity = await _externalIdentities.ValidateAsync(provider, dto.IdToken)
+            ?? throw new InvalidOperationException(ExternalSignIn.InvalidToken);
+
+        var linkedUser = await _userRepo.GetByGoogleSubjectAsync(identity.Subject);
+        var userByEmail = linkedUser == null ? await _userRepo.GetByEmailAsync(identity.Email) : null;
+
+        switch (ExternalSignIn.Resolve(identity, linkedUser, userByEmail))
+        {
+            case ExternalSignInAction.SignIn:
+                return await BuildResponseAsync(linkedUser!);
+
+            case ExternalSignInAction.Link:
+                await _userRepo.LinkGoogleAsync(userByEmail!.Id, identity.Subject);
+                return await BuildResponseAsync(userByEmail);
+
+            default:
+                var userId = await _userRepo.CreateAsync(new User
+                {
+                    OrganizationId = null,
+                    RoleId = (int)RoleType.EmpleadoExterno,
+                    Email = identity.Email,
+                    FullName = ExternalSignIn.DisplayName(identity),
+                    GoogleSubject = identity.Subject,
+                    PasswordHash = string.Empty,
+                    IsActive = true,
+                    MustChangePassword = false
+                });
+                var created = await _userRepo.GetByIdAsync(userId);
+                return await BuildResponseAsync(created!);
+        }
     }
 
     public async Task<AuthResponseDto> RefreshAsync(string refreshToken)
@@ -116,6 +158,7 @@ public class AuthService : IAuthService
             Subscription = subscription,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
+            HasPassword = user.HasPassword,
             InvitationPending = !user.IsActive && user.HasPendingInvitation,
             CreatedAt = user.CreatedAt
         };
@@ -236,7 +279,7 @@ public class AuthService : IAuthService
         if (string.IsNullOrEmpty(currentPassword))
             throw new Exception("Para cambiar el email, ingresá tu contraseña actual.");
 
-        if (!BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
+        if (!user.HasPassword || !BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
             throw new Exception("La contraseña actual es incorrecta.");
 
         var existing = await _userRepo.GetByEmailAsync(newEmail);
@@ -308,7 +351,7 @@ public class AuthService : IAuthService
         if (user == null || !user.IsActive)
             throw new Exception("Usuario no encontrado o inactivo.");
 
-        if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+        if (!user.HasPassword || !BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
             throw new Exception("La contraseña actual es incorrecta.");
 
         await _userRepo.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(dto.NewPassword));

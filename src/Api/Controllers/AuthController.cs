@@ -36,6 +36,21 @@ public class AuthController : ControllerBase
         }
     }
 
+    [HttpPost("external")]
+    [EnableRateLimiting(CredentialsPolicy)]
+    public async Task<IActionResult> ExternalLogin([FromBody] ExternalLoginDto dto)
+    {
+        try
+        {
+            var result = await _authService.ExternalLoginAsync(dto);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshDto dto)
     {

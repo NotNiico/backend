@@ -70,6 +70,7 @@ public class UsersController : ControllerBase
         OrganizationId = u.OrganizationId,
         IsActive = u.IsActive,
         MustChangePassword = u.MustChangePassword,
+        HasPassword = u.HasPassword,
         InvitationPending = !u.IsActive && u.HasPendingInvitation,
         CreatedAt = u.CreatedAt
     };

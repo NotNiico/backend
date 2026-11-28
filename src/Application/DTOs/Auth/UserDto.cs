@@ -16,6 +16,7 @@ public class UserDto
     public SubscriptionStatusDto? Subscription { get; set; }
     public bool IsActive { get; set; }
     public bool MustChangePassword { get; set; }
+    public bool HasPassword { get; set; }
     public bool InvitationPending { get; set; }
     public DateTime CreatedAt { get; set; }
 }

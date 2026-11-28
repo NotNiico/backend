@@ -80,16 +80,17 @@ Esto restaura los paquetes NuGet de los cuatro proyectos definidos en `Backend.s
 
 ## Base de datos
 
-La base se arma con cuatro scripts, en este orden:
+La base se arma con cinco scripts, en este orden:
 
 | Orden | Script | Qué hace |
 |-------|--------|----------|
 | 1 | [`db/schema.sql`](db/schema.sql) | Crea 20 tablas con sus claves, índices y restricciones, y carga los cuatro planes (Demo, Lite, Pro y Premium). No trae otros datos. |
 | 2 | [`migrations/18_payouts.sql`](migrations/18_payouts.sql) | Crea `PayoutAccounts` y `Payouts` y agrega `LedgerEntries.PayoutId`. El dump no los incluye. |
 | 3 | [`migrations/19_payout_notices.sql`](migrations/19_payout_notices.sql) | Crea `PayoutNotices`. El dump no la incluye. |
-| 4 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
+| 4 | [`migrations/23_google_sign_in.sql`](migrations/23_google_sign_in.sql) | Agrega `Users.GoogleSubject`, que vincula cada usuario con su cuenta de Google. El dump no la incluye. |
+| 5 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
 
-Los cuatro se pueden volver a ejecutar sin romper nada: las migraciones avisan si las tablas ya existían y el seed no duplica roles.
+Los cinco se pueden volver a ejecutar sin romper nada: las migraciones avisan si los cambios ya estaban aplicados y el seed no duplica roles.
 
 ### Pasos
 
@@ -100,6 +101,7 @@ sqlcmd -S localhost -E -C -Q "CREATE DATABASE BUSINESS_MANAGEMENT_DB COLLATE Mod
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\schema.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\18_payouts.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\19_payout_notices.sql
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\23_google_sign_in.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\seed_roles.sql
 ```
 
@@ -107,7 +109,7 @@ sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\seed_roles.sql
 
 > También podés abrir cada archivo en **SSMS**, **DBeaver** o **Azure Data Studio**, elegir la base `BUSINESS_MANAGEMENT_DB` y ejecutarlo, respetando el orden.
 
-Al terminar, la base tiene 19 tablas y los cuatro roles:
+Al terminar, la base tiene 23 tablas y los cuatro roles:
 
 ```powershell
 sqlcmd -S localhost -E -C -d BUSINESS_MANAGEMENT_DB -Q "SELECT COUNT(*) AS Tablas FROM sys.tables; SELECT Id, Name FROM Roles"
@@ -117,7 +119,7 @@ Por último, revisá la cadena de conexión (`ConnectionStrings:DefaultConnectio
 
 ### Datos de prueba (opcional)
 
-Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los cuatro scripts de arriba y necesita `-f 65001` para leer bien las tildes:
+Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los cinco scripts de arriba y necesita `-f 65001` para leer bien las tildes:
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_demo.sql
@@ -150,7 +152,7 @@ Sin datos de prueba, la base no trae usuarios. El primero es el **SuperAdmin**, 
 
 ### Carpeta `migrations/` (histórico)
 
-Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Del 01 al 17 ya están incluidos en `db/schema.sql` y no hay que ejecutarlos. El 18 y el 19 todavía no están en el dump y hay que ejecutarlos (pasos de arriba).
+Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Del 01 al 17 y del 20 al 22 ya están incluidos en `db/schema.sql` y no hay que ejecutarlos. El 18, el 19 y el 23 todavía no están en el dump y hay que ejecutarlos (pasos de arriba).
 
 ---
 
@@ -177,6 +179,7 @@ La configuración no sensible vive en `src/Api/appsettings.json`. Los **secretos
 | `Email:ApiKey` | Contraseña o API key del servidor SMTP (si aplica) | — | **Sí** |
 | `Frontend:BaseUrl` | URL base del panel web (links de activación y de reset de empleados y admins) | `http://localhost:5173` | No |
 | `Frontend:CoworkingBaseUrl` | URL base de la web pública de coworking (link de reset de los usuarios externos) | `http://localhost:5174` | No |
+| `Google:ClientId` | ID de cliente de OAuth de Google para el ingreso con Google en la web de coworking. Tiene que ser el mismo que `VITE_GOOGLE_CLIENT_ID` del `coworking-front`. Vacío: el ingreso con Google queda deshabilitado | — | No |
 | `SuperAdmin:Email` | Email del SuperAdmin que se crea al arrancar si no hay ninguno. Ver [SuperAdmin inicial](#superadmin-inicial). | `admin@tudominio.com` | No |
 | `SuperAdmin:Password` | Contraseña temporal de ese SuperAdmin (8 a 64 caracteres) | — | **Sí** |
 | `SuperAdmin:FullName` | Nombre del SuperAdmin (opcional, por defecto `Super Admin`) | `Equipo Optimeet` | No |
@@ -319,5 +322,5 @@ backend/
 │   ├── schema.sql        # Dump del esquema (sin datos), paso 1 del setup
 │   ├── seed_roles.sql    # Los cuatro roles, último paso del setup
 │   └── seed_demo.sql     # Datos de prueba opcionales (organizaciones, usuarios, espacios...)
-└── migrations/           # Historial de cambios; el 18 y el 19 forman parte del setup
+└── migrations/           # Historial de cambios; el 18, el 19 y el 23 forman parte del setup
 ```

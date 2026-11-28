@@ -67,6 +67,7 @@ builder.Services.AddScoped<IReportRepository, ReportRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
+builder.Services.AddScoped<IExternalIdentityValidator, GoogleIdentityValidator>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPaymentGateway, SimulatedPaymentGateway>();
