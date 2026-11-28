@@ -69,6 +69,7 @@ public class ReservationsController : ControllerBase
         [FromQuery] ReservationOrigin? origin,
         [FromQuery] ReservationSortField? sortBy,
         [FromQuery] SortDirection? sortDir,
+        [FromQuery] bool mine = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
@@ -76,7 +77,7 @@ public class ReservationsController : ControllerBase
         if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
         var orgId = GetOrganizationId();
-        int? userId = IsAdmin() ? null : GetUserId();
+        int? userId = IsAdmin() && !mine ? null : GetUserId();
 
         var statuses = status?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
