@@ -23,7 +23,7 @@ public class UserRepository : IUserRepository
 
     private const string SelectUserWithRole = @"
         SELECT u.Id, u.OrganizationId, u.RoleId, u.Email, u.PasswordHash,
-               u.FullName, u.CreatedAt, u.IsActive, u.MustChangePassword,
+               u.FullName, u.GoogleSubject, u.CreatedAt, u.IsActive, u.MustChangePassword,
                CAST(CASE WHEN " + PendingInvitation + @" THEN 1 ELSE 0 END AS BIT) AS HasPendingInvitation,
                (SELECT TOP 1 t.NewEmail FROM UserTokens t
                 WHERE t.UserId = u.Id AND t.Purpose = 'EmailChange' AND t.UsedAt IS NULL
@@ -39,6 +39,18 @@ public class UserRepository : IUserRepository
             $"{SelectUserWithRole} WHERE u.Id = @Id",
             (u, r) => { u.Role = r; return u; },
             new { Id = id },
+            splitOn: "Id");
+
+        return users.FirstOrDefault();
+    }
+
+    public async Task<User?> GetByGoogleSubjectAsync(string subject)
+    {
+        using var conn = CreateConnection();
+        var users = await conn.QueryAsync<User, Role, User>(
+            $"{SelectUserWithRole} WHERE u.GoogleSubject = @Subject",
+            (u, r) => { u.Role = r; return u; },
+            new { Subject = subject },
             splitOn: "Id");
 
         return users.FirstOrDefault();
@@ -108,9 +120,9 @@ public class UserRepository : IUserRepository
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Users (OrganizationId, RoleId, Email, PasswordHash, FullName, IsActive, MustChangePassword)
+            INSERT INTO Users (OrganizationId, RoleId, Email, PasswordHash, FullName, GoogleSubject, IsActive, MustChangePassword)
             OUTPUT INSERTED.Id
-            VALUES (@OrganizationId, @RoleId, @Email, @PasswordHash, @FullName, @IsActive, @MustChangePassword)",
+            VALUES (@OrganizationId, @RoleId, @Email, @PasswordHash, @FullName, @GoogleSubject, @IsActive, @MustChangePassword)",
             user);
     }
 
@@ -143,6 +155,16 @@ public class UserRepository : IUserRepository
             SET IsActive = 1, PasswordHash = @Hash, MustChangePassword = 0
             WHERE Id = @Id",
             new { Id = id, Hash = passwordHash });
+        return rows > 0;
+    }
+
+    public async Task<bool> LinkGoogleAsync(int id, string subject)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(
+            "UPDATE Users SET GoogleSubject = @Subject WHERE Id = @Id",
+            new { Id = id, Subject = subject });
+
         return rows > 0;
     }
 
