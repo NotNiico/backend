@@ -9,7 +9,7 @@ API REST que da soporte a todo el ecosistema **Optimeet**: el panel web de admin
 Optimeet es una plataforma de **gestión y reserva de espacios y recursos** para organizaciones (salas de reuniones, equipamiento, espacios de coworking). El backend expone una API que:
 
 - Autentica usuarios con JWT + refresh tokens y maneja invitaciones/activación de cuentas.
-- Permite a los empleados (vía app mobile) reservar espacios/recursos y hacer check-in con QR.
+- Permite a los empleados (vía app mobile) reservar espacios/recursos y confirmar su asistencia (check-in) desde la app.
 - Permite a los administradores (vía panel web) gestionar espacios, recursos, usuarios, aprobaciones, tarifas y ver el dashboard.
 - Aísla todos los datos por `organizationId` extraído del token (multi-tenancy).
 

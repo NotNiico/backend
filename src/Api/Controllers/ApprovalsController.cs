@@ -148,7 +148,7 @@ public class ApprovalsController : ControllerBase
                 {
                     OrganizationId = orgId,
                     ReservationId = approval.ReservationId,
-                    QrToken = Guid.NewGuid().ToString("N")
+                    Code = Guid.NewGuid().ToString("N")
                 });
             }
         }

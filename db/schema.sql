@@ -352,12 +352,12 @@ CREATE TABLE dbo.Approvals (
 CREATE TABLE dbo.Checkins (
 	Id int IDENTITY(1,1) NOT NULL,
 	ReservationId int NOT NULL,
-	QrToken nvarchar(255) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	Code nvarchar(255) COLLATE Modern_Spanish_CI_AS NOT NULL,
 	CheckedInAt datetime2 NULL,
 	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
 	OrganizationId int NOT NULL,
 	CONSTRAINT PK__Checkins__3214EC0709F0DA0A PRIMARY KEY (Id),
-	CONSTRAINT UQ__Checkins__517D24C5FEA7F44A UNIQUE (QrToken),
+	CONSTRAINT UQ__Checkins__517D24C5FEA7F44A UNIQUE (Code),
 	CONSTRAINT UQ__Checkins__B7EE5F25B5D52485 UNIQUE (ReservationId),
 	CONSTRAINT FK_Checkins_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
 	CONSTRAINT FK_Checkins_Reservation FOREIGN KEY (ReservationId) REFERENCES dbo.Reservations(Id) ON DELETE CASCADE

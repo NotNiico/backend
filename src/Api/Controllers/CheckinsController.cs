@@ -55,7 +55,7 @@ public class CheckinsController : ControllerBase
         {
             Id = checkin.Id,
             ReservationId = checkin.ReservationId,
-            QrToken = checkin.QrToken,
+            Code = checkin.Code,
             CheckedInAt = checkin.CheckedInAt,
             CreatedAt = checkin.CreatedAt
         });
@@ -66,10 +66,10 @@ public class CheckinsController : ControllerBase
     {
         var orgId = GetOrganizationId();
 
-        if (string.IsNullOrWhiteSpace(dto.QrToken))
+        if (string.IsNullOrWhiteSpace(dto.Code))
             return BadRequest(new { message = "Falta el código de check-in." });
 
-        var checkin = await _checkinRepo.GetByQrTokenAsync(dto.QrToken, orgId);
+        var checkin = await _checkinRepo.GetByCodeAsync(dto.Code, orgId);
         if (checkin == null)
             return NotFound(new { message = "Código de check-in inválido." });
 
