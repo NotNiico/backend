@@ -10,6 +10,7 @@ using Application.DTOs.Subscriptions;
 using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
+using Application.Organizations;
 using Application.Subscriptions;
 using Application.Time;
 using Domain.Entities;
@@ -30,6 +31,7 @@ public class AdminController : ControllerBase
     private readonly ISubscriptionService _subscriptions;
     private readonly IPlanRepository _planRepo;
     private readonly ISubscriptionBillingService _billing;
+    private readonly IFileStorage _storage;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -43,6 +45,7 @@ public class AdminController : ControllerBase
         ISubscriptionService subscriptions,
         IPlanRepository planRepo,
         ISubscriptionBillingService billing,
+        IFileStorage storage,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -50,6 +53,7 @@ public class AdminController : ControllerBase
         _subscriptions = subscriptions;
         _planRepo = planRepo;
         _billing = billing;
+        _storage = storage;
         _orgRepo = orgRepo;
         _userRepo = userRepo;
         _emailService = emailService;
@@ -60,6 +64,12 @@ public class AdminController : ControllerBase
     }
 
     private int CurrentUserId() => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+    private async Task<Organization?> FindOrganizationAsync(int id)
+    {
+        var org = await _orgRepo.GetByIdAsync(id);
+        return org is { ArchivedAt: null } ? org : null;
+    }
 
     [HttpPost("organizations/{id}/payouts")]
     public async Task<IActionResult> PayOutNow(int id)
@@ -171,7 +181,7 @@ public class AdminController : ControllerBase
     [HttpGet("organizations/{id}/subscription")]
     public async Task<IActionResult> GetSubscription(int id)
     {
-        if (await _orgRepo.GetByIdAsync(id) == null)
+        if (await FindOrganizationAsync(id) == null)
             return NotFound(new { message = "Organización no encontrada." });
 
         return Ok(await _subscriptions.GetDetailsAsync(id));
@@ -180,7 +190,7 @@ public class AdminController : ControllerBase
     [HttpPut("organizations/{id}/subscription")]
     public async Task<IActionResult> AssignPlan(int id, [FromBody] AssignPlanDto dto)
     {
-        if (await _orgRepo.GetByIdAsync(id) == null)
+        if (await FindOrganizationAsync(id) == null)
             return NotFound(new { message = "Organización no encontrada." });
 
         if (PlanRules.ValidateAssignment(dto) is string error)
@@ -218,14 +228,14 @@ public class AdminController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
 
-        var org = await _orgRepo.GetByIdAsync(id);
+        var org = await FindOrganizationAsync(id);
         return CreatedAtAction(nameof(GetById), new { id }, OrganizationDto.From(org!, await _subscriptions.GetAsync(id)));
     }
 
     [HttpGet("organizations/{id}")]
     public async Task<IActionResult> GetById(int id)
     {
-        var org = await _orgRepo.GetByIdAsync(id);
+        var org = await FindOrganizationAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
         return Ok(OrganizationDto.From(org, await _subscriptions.GetAsync(id)));
     }
@@ -233,7 +243,7 @@ public class AdminController : ControllerBase
     [HttpPut("organizations/{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateOrganizationDto dto)
     {
-        var org = await _orgRepo.GetByIdAsync(id);
+        var org = await FindOrganizationAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
 
         var plan = (await _subscriptions.GetAsync(id)).Plan;
@@ -249,14 +259,14 @@ public class AdminController : ControllerBase
             return BadRequest(new { message = locationError });
 
         await _orgRepo.UpdateAsync(id, dto);
-        var updated = await _orgRepo.GetByIdAsync(id);
+        var updated = await FindOrganizationAsync(id);
         return Ok(OrganizationDto.From(updated!, await _subscriptions.GetAsync(id)));
     }
 
     [HttpPut("organizations/{id}/deactivate")]
     public async Task<IActionResult> Deactivate(int id)
     {
-        var org = await _orgRepo.GetByIdAsync(id);
+        var org = await FindOrganizationAsync(id);
         if (org == null) return NotFound(new { message = "Organización no encontrada." });
         if (!org.IsActive) return BadRequest(new { message = "La organización ya está inactiva." });
 
@@ -265,10 +275,52 @@ public class AdminController : ControllerBase
         return Ok(new { message = "Organización desactivada." });
     }
 
+    [HttpPut("organizations/{id}/activate")]
+    public async Task<IActionResult> Activate(int id)
+    {
+        var org = await FindOrganizationAsync(id);
+        if (org == null) return NotFound(new { message = "Organización no encontrada." });
+        if (org.IsActive) return BadRequest(new { message = "La organización ya está activa." });
+
+        await _orgRepo.ActivateAsync(id);
+        return Ok(new { message = "Organización reactivada." });
+    }
+
+    [HttpGet("organizations/{id}/removal")]
+    public async Task<IActionResult> GetRemoval(int id)
+    {
+        if (await FindOrganizationAsync(id) == null)
+            return NotFound(new { message = "Organización no encontrada." });
+
+        return Ok(OrganizationRemovalDto.From(await _orgRepo.GetMoneyHistoryAsync(id)));
+    }
+
+    [HttpDelete("organizations/{id}")]
+    public async Task<IActionResult> Remove(int id)
+    {
+        var org = await FindOrganizationAsync(id);
+        if (org == null) return NotFound(new { message = "Organización no encontrada." });
+
+        var images = await _orgRepo.DeleteAsync(id);
+        if (images != null)
+        {
+            foreach (var image in images)
+                _storage.DeleteImage(image);
+
+            return Ok(new { deleted = true, message = OrganizationRemoval.DeletedMessage });
+        }
+
+        if (org.IsActive)
+            await _subscriptions.CancelOnDeactivateAsync(id, CurrentUserId());
+
+        await _orgRepo.ArchiveAsync(id, _clock.UtcNow());
+        return Ok(new { deleted = false, message = OrganizationRemoval.ArchivedMessage });
+    }
+
     [HttpPost("organizations/{id}/admin")]
     public async Task<IActionResult> CreateFirstAdmin(int id, [FromBody] CreateFirstAdminDto dto)
     {
-        var org = await _orgRepo.GetByIdAsync(id);
+        var org = await FindOrganizationAsync(id);
         if (org == null || !org.IsActive)
             return NotFound(new { message = "Organización no encontrada o inactiva." });
 

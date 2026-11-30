@@ -1,6 +1,7 @@
 namespace Application.Interfaces;
 
 using Application.DTOs.Organizations;
+using Application.Organizations;
 using Domain.Entities;
 
 public interface IOrganizationRepository
@@ -11,4 +12,8 @@ public interface IOrganizationRepository
     Task<bool> UpdateAsync(int id, UpdateOrganizationDto dto);
     Task<bool> UpdateLocationAsync(int id, OrganizationLocationDto dto);
     Task<bool> DeactivateAsync(int id);
+    Task<bool> ActivateAsync(int id);
+    Task<OrganizationMoneyHistory> GetMoneyHistoryAsync(int id);
+    Task<IReadOnlyList<string>?> DeleteAsync(int id);
+    Task ArchiveAsync(int id, DateTime archivedAt);
 }
