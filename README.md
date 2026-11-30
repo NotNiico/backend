@@ -80,7 +80,7 @@ Esto restaura los paquetes NuGet de los cuatro proyectos definidos en `Backend.s
 
 ## Base de datos
 
-La base se arma con cinco scripts, en este orden:
+La base se arma con seis scripts, en este orden:
 
 | Orden | Script | Qué hace |
 |-------|--------|----------|
@@ -88,9 +88,10 @@ La base se arma con cinco scripts, en este orden:
 | 2 | [`migrations/18_payouts.sql`](migrations/18_payouts.sql) | Crea `PayoutAccounts` y `Payouts` y agrega `LedgerEntries.PayoutId`. El dump no los incluye. |
 | 3 | [`migrations/19_payout_notices.sql`](migrations/19_payout_notices.sql) | Crea `PayoutNotices`. El dump no la incluye. |
 | 4 | [`migrations/23_google_sign_in.sql`](migrations/23_google_sign_in.sql) | Agrega `Users.GoogleSubject`, que vincula cada usuario con su cuenta de Google. El dump no la incluye. |
-| 5 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
+| 5 | [`migrations/24_organization_archive.sql`](migrations/24_organization_archive.sql) | Agrega `Organizations.ArchivedAt`, que marca las organizaciones quitadas del panel. El dump no la incluye. |
+| 6 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
 
-Los cinco se pueden volver a ejecutar sin romper nada: las migraciones avisan si los cambios ya estaban aplicados y el seed no duplica roles.
+Los seis se pueden volver a ejecutar sin romper nada: las migraciones avisan si los cambios ya estaban aplicados y el seed no duplica roles.
 
 ### Pasos
 
@@ -102,6 +103,7 @@ sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\schema.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\18_payouts.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\19_payout_notices.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\23_google_sign_in.sql
+sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\24_organization_archive.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\seed_roles.sql
 ```
 
@@ -119,7 +121,7 @@ Por último, revisá la cadena de conexión (`ConnectionStrings:DefaultConnectio
 
 ### Datos de prueba (opcional)
 
-Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los cinco scripts de arriba y necesita `-f 65001` para leer bien las tildes:
+Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los seis scripts de arriba y necesita `-f 65001` para leer bien las tildes:
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_demo.sql
@@ -152,7 +154,7 @@ Sin datos de prueba, la base no trae usuarios. El primero es el **SuperAdmin**, 
 
 ### Carpeta `migrations/` (histórico)
 
-Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Del 01 al 17 y del 20 al 22 ya están incluidos en `db/schema.sql` y no hay que ejecutarlos. El 18, el 19 y el 23 todavía no están en el dump y hay que ejecutarlos (pasos de arriba).
+Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Del 01 al 17 y del 20 al 22 ya están incluidos en `db/schema.sql` y no hay que ejecutarlos. El 18, el 19, el 23 y el 24 todavía no están en el dump y hay que ejecutarlos (pasos de arriba).
 
 ---
 
@@ -322,5 +324,5 @@ backend/
 │   ├── schema.sql        # Dump del esquema (sin datos), paso 1 del setup
 │   ├── seed_roles.sql    # Los cuatro roles, último paso del setup
 │   └── seed_demo.sql     # Datos de prueba opcionales (organizaciones, usuarios, espacios...)
-└── migrations/           # Historial de cambios; el 18, el 19 y el 23 forman parte del setup
+└── migrations/           # Historial de cambios; el 18, el 19, el 23 y el 24 forman parte del setup
 ```
