@@ -202,7 +202,7 @@ public class AuthService : IAuthService
             Name = dto.OrganizationName.Trim(),
             Type = OrganizationSignup.OrganizationType
         };
-        var organizationId = await _subscriptions.CreateOrganizationAsync(organization, null, null, OrganizationSignup.EventNote);
+        var organizationId = await _subscriptions.CreateOrganizationAsync(organization, null, null, OrganizationSignup.EventNote, enablePlanCheckin: true);
 
         var fullName = dto.FullName.Trim();
         var userId = await _userRepo.CreateAsync(new User

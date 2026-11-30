@@ -16,6 +16,12 @@ public static class CoworkingPublishing
         return null;
     }
 
+    public static bool HasLocation(string? address, string? city, decimal? latitude, decimal? longitude) =>
+        Validate(true, address, city, latitude, longitude) is null;
+
+    public static bool ActivatesWithLocation(bool planIncludesCoworking, bool enabled, bool hadLocation, bool hasLocation) =>
+        planIncludesCoworking && !enabled && !hadLocation && hasLocation;
+
     public const string OrganizationDisabled =
         "La organización no tiene habilitado el coworking, así que el espacio no se puede marcar como coworking.";
 
