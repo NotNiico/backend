@@ -5,5 +5,5 @@ using System.ComponentModel.DataAnnotations;
 public class CheckinRequestDto
 {
     [Required]
-    public string QrToken { get; set; } = null!;
+    public string Code { get; set; } = null!;
 }

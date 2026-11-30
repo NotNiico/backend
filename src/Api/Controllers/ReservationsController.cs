@@ -256,7 +256,7 @@ public class ReservationsController : ControllerBase
                 {
                     OrganizationId = orgId,
                     ReservationId = id,
-                    QrToken = Guid.NewGuid().ToString("N")
+                    Code = Guid.NewGuid().ToString("N")
                 });
             }
         }
