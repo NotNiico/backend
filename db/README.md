@@ -10,7 +10,7 @@ La base tiene que crearse con la intercalación `Modern_Spanish_CI_AS`, que es l
 
 > No incluyas datos reales (emails, hashes de cuentas reales) ni secretos en este archivo: se versiona en el repo.
 
-El dump todavía no incluye las tablas de liquidaciones ni la columna del ingreso con Google: después de `schema.sql` hay que ejecutar [`../migrations/18_payouts.sql`](../migrations/18_payouts.sql) [`../migrations/19_payout_notices.sql`](../migrations/19_payout_notices.sql) y [`../migrations/23_google_sign_in.sql`](../migrations/23_google_sign_in.sql). Las migraciones del 01 al 17 ya están reflejadas en el dump.
+El dump todavía no incluye las tablas de liquidaciones ni las columnas del ingreso con Google y de las organizaciones quitadas del panel: después de `schema.sql` hay que ejecutar [`../migrations/18_payouts.sql`](../migrations/18_payouts.sql) [`../migrations/19_payout_notices.sql`](../migrations/19_payout_notices.sql), [`../migrations/23_google_sign_in.sql`](../migrations/23_google_sign_in.sql) y [`../migrations/24_organization_archive.sql`](../migrations/24_organization_archive.sql). Las migraciones del 01 al 17 ya están reflejadas en el dump.
 
 ### Cómo aplicarlo
 
@@ -25,7 +25,7 @@ o abriéndolo en DBeaver / SSMS / Azure Data Studio sobre la base `BUSINESS_MANA
 1. Click derecho en la base/schema → *Generate SQL → DDL*.
 2. Guardar el resultado como `schema.sql`.
 
-Si al regenerarlo ya están aplicadas las migraciones 18, 19 y 23, el dump las incluye y dejan de ser un paso aparte (son idempotentes: si se ejecutan igual, avisan que los cambios ya estaban aplicados). En ese caso, actualizá la sección de base de datos del README del backend.
+Si al regenerarlo ya están aplicadas las migraciones 18, 19, 23 y 24, el dump las incluye y dejan de ser un paso aparte (son idempotentes: si se ejecutan igual, avisan que los cambios ya estaban aplicados). En ese caso, actualizá la sección de base de datos del README del backend.
 
 ## `seed_roles.sql`
 
@@ -38,7 +38,7 @@ Carga los cuatro roles con los `Id` que usa el código (`Domain/Enums/RoleType.c
 | 3 | EmpleadoExterno |
 | 4 | SuperAdmin |
 
-Se ejecuta después del esquema y de las migraciones 18, 19 y 23. Es idempotente: no duplica roles si ya existen.
+Se ejecuta después del esquema y de las migraciones 18, 19, 23 y 24. Es idempotente: no duplica roles si ya existen.
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db/seed_roles.sql
