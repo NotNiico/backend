@@ -73,9 +73,12 @@ public class SubscriptionService : ISubscriptionService
         return PlanLimits.Check(subscription.Plan, limit, await _subscriptions.GetUsageAsync(organizationId));
     }
 
-    public async Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int? createdByUserId, string? note = null)
+    public async Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int? createdByUserId, string? note = null, bool enablePlanCheckin = false)
     {
         var plan = await ActivePlanAsync(planId);
+
+        if (enablePlanCheckin)
+            dto.CheckinEnabled = plan.CheckinEnabled;
 
         if (PlanLimits.CheckFeatures(plan, false, dto.CoworkingPublicEnabled, false, dto.CheckinEnabled) is string error)
             throw new InvalidOperationException(error);

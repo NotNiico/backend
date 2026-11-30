@@ -13,7 +13,7 @@ public interface ISubscriptionService
     Task<IReadOnlyDictionary<int, Subscription>> GetAllByOrganizationAsync();
     Task<SubscriptionCapabilities> GetAccessAsync(int organizationId);
     Task<string?> CheckLimitAsync(int organizationId, PlanLimit limit);
-    Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int? createdByUserId, string? note = null);
+    Task<int> CreateOrganizationAsync(CreateOrganizationDto dto, int? planId, int? createdByUserId, string? note = null, bool enablePlanCheckin = false);
     Task<Subscription> AssignPlanAsync(int organizationId, PlanAssignment assignment, int byUserId);
     Task CancelOnDeactivateAsync(int organizationId, int byUserId);
 }

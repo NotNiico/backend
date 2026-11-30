@@ -11,6 +11,7 @@ public interface IOrganizationRepository
     Task<int> CreateAsync(CreateOrganizationDto dto, Subscription subscription, SubscriptionEvent created);
     Task<bool> UpdateAsync(int id, UpdateOrganizationDto dto);
     Task<bool> UpdateLocationAsync(int id, OrganizationLocationDto dto);
+    Task<bool> UpdateServicesAsync(int id, OrganizationServicesDto dto);
     Task<bool> DeactivateAsync(int id);
     Task<bool> ActivateAsync(int id);
     Task<OrganizationMoneyHistory> GetMoneyHistoryAsync(int id);

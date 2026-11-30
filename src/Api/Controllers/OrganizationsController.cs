@@ -18,6 +18,7 @@ using Application.Geo;
 using Application.Interfaces;
 using Application.Payments;
 using Application.Payouts;
+using Application.Subscriptions;
 using Application.Time;
 using Domain.Enums;
 using Infrastructure.Payments;
@@ -139,6 +140,40 @@ public class OrganizationsController : ControllerBase
             return BadRequest(new { message = locationError });
 
         await _orgRepo.UpdateLocationAsync(orgId, dto);
+
+        var plan = (await _subscriptions.GetAsync(orgId)).Plan;
+        if (CoworkingPublishing.ActivatesWithLocation(
+                plan.CoworkingEnabled,
+                org.CoworkingPublicEnabled,
+                CoworkingPublishing.HasLocation(org.Address, org.City, org.Latitude, org.Longitude),
+                CoworkingPublishing.HasLocation(dto.Address, dto.City, dto.Latitude, dto.Longitude)))
+            await _orgRepo.UpdateServicesAsync(orgId, new OrganizationServicesDto
+            {
+                CoworkingPublicEnabled = true,
+                CheckinEnabled = org.CheckinEnabled
+            });
+
+        var updated = await _orgRepo.GetByIdAsync(orgId);
+        return Ok(OrganizationDto.From(updated!));
+    }
+
+    [HttpPut("me/services")]
+    [RequireActiveSubscription]
+    public async Task<IActionResult> UpdateMyServices([FromBody] OrganizationServicesDto dto)
+    {
+        var orgId = User.GetOrganizationId();
+        var org = await _orgRepo.GetByIdAsync(orgId);
+        if (org == null) return NotFound(new { message = "Organización no encontrada." });
+
+        var plan = (await _subscriptions.GetAsync(orgId)).Plan;
+        if (PlanLimits.CheckFeatures(plan, org.CoworkingPublicEnabled, dto.CoworkingPublicEnabled,
+                org.CheckinEnabled, dto.CheckinEnabled) is string planError)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = planError, code = PlanLimits.ErrorCode });
+
+        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, org.Address, org.City, org.Latitude, org.Longitude) is string locationError)
+            return BadRequest(new { message = locationError });
+
+        await _orgRepo.UpdateServicesAsync(orgId, dto);
         var updated = await _orgRepo.GetByIdAsync(orgId);
         return Ok(OrganizationDto.From(updated!));
     }

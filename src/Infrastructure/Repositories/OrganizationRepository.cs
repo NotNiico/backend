@@ -101,6 +101,17 @@ public class OrganizationRepository : IOrganizationRepository
         return rows > 0;
     }
 
+    public async Task<bool> UpdateServicesAsync(int id, OrganizationServicesDto dto)
+    {
+        using var conn = CreateConnection();
+        var rows = await conn.ExecuteAsync(@"
+            UPDATE Organizations
+            SET CoworkingPublicEnabled = @CoworkingPublicEnabled, CheckinEnabled = @CheckinEnabled
+            WHERE Id = @Id",
+            new { dto.CoworkingPublicEnabled, dto.CheckinEnabled, Id = id });
+        return rows > 0;
+    }
+
     public async Task<bool> DeactivateAsync(int id)
     {
         using var conn = CreateConnection();
