@@ -15,6 +15,7 @@ using Microsoft.Extensions.Logging;
 public class PayoutService : IPayoutService
 {
     public const string MissingAccountNotice = "MissingAccount";
+    public const string NothingDueNotice = "NothingDue";
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-AR");
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> Locks = new();
@@ -97,14 +98,18 @@ public class PayoutService : IPayoutService
     private async Task RunMonthlyForAsync(Organization org)
     {
         var period = PayoutSchedule.LatestDuePeriod(AppTimeZone.Resolve(org.TimeZoneId), _clock.UtcNow());
-        if (await _payouts.HasMonthlyAsync(org.Id, period.To)) return;
+        if (await IsSettledAsync(org.Id, period.To)) return;
 
         await WithLockAsync(org.Id, async () =>
         {
-            if (await _payouts.HasMonthlyAsync(org.Id, period.To)) return 0;
+            if (await IsSettledAsync(org.Id, period.To)) return 0;
 
             var available = await AvailableAsync(org.Id);
-            if (available <= 0) return 0;
+            if (available <= 0)
+            {
+                await _payouts.TryRecordNoticeAsync(org.Id, period.To, NothingDueNotice);
+                return 0;
+            }
 
             var account = await _accounts.GetActiveAsync(org.Id);
             if (account is null)
@@ -122,6 +127,10 @@ public class PayoutService : IPayoutService
             return 0;
         });
     }
+
+    private async Task<bool> IsSettledAsync(int organizationId, DateTime periodEnd) =>
+        await _payouts.HasMonthlyAsync(organizationId, periodEnd)
+        || await _payouts.HasNoticeAsync(organizationId, periodEnd, NothingDueNotice);
 
     private async Task<Payout> CreateAsync(
         Organization org, PayoutAccount account, PayoutKind kind, DateTime periodStart, DateTime periodEnd,

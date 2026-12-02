@@ -8,4 +8,5 @@ public interface IPayoutRepository
     Task<Payout?> GetLastAsync(int organizationId);
     Task<bool> HasMonthlyAsync(int organizationId, DateTime periodEnd);
     Task<bool> TryRecordNoticeAsync(int organizationId, DateTime periodEnd, string kind);
+    Task<bool> HasNoticeAsync(int organizationId, DateTime periodEnd, string kind);
 }
