@@ -151,6 +151,38 @@ sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\20_subsc
 
 > Solo para entornos de desarrollo o de prueba: las contraseñas son públicas. Como incluye un SuperAdmin, con este seed la API no crea el de `SuperAdmin:Email`. El detalle de lo que carga está en [`db/README.md`](db/README.md#seed_demosql).
 
+### Datos de la entrega
+
+[`db/seed_entrega.sql`](db/seed_entrega.sql) carga la base con la que se entrega y se demuestra el sistema: ocho organizaciones en estados de suscripción distintos, sus usuarios, espacios, recursos, tres semanas de reservas, ventas de coworking, una liquidación y la facturación de los planes. Son los datos que usan los casos de prueba. Va sobre una base recién creada, después de los ocho scripts de arriba, y **no se combina con `seed_demo.sql`**: si la base ya tiene organizaciones, corta sin cargar nada.
+
+```powershell
+sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_entrega.sql
+```
+
+Crea las suscripciones por su cuenta, así que no hace falta ejecutar la migración 20.
+
+| Rol | Email | Contraseña | Organización |
+|-----|-------|-----------|--------------|
+| SuperAdmin | superadmin@optimeet.com | Super#2026 | — |
+| Administrador | admin@apple.com | Admin#2026 | Apple (Premium, activa) |
+| Empleado | employee@apple.com, employee2@apple.com | Empleado#2026 | Apple |
+| Empleado (desactivado) | employee3@apple.com | Empleado#2026 | Apple |
+| Empleado (invitación pendiente) | employee4@apple.com | — | Apple |
+| Administrador | admin@microsoft.com | Admin#2026 | Microsoft (Premium de cortesía) |
+| Empleado | employee@microsoft.com | Empleado#2026 | Microsoft |
+| Administrador | admin@cartier.com | Admin#2026 | Cartier (Pro, activa) |
+| Empleado | employee@cartier.com | Empleado#2026 | Cartier |
+| Administrador | admin@balenciaga.com | Admin#2026 | Balenciaga (Lite, activa) |
+| Empleado | employee@balenciaga.com | Empleado#2026 | Balenciaga |
+| Administrador | admin@prada.com | Admin#2026 | Prada (Lite, pago atrasado) |
+| Administrador | admin@gucci.com | Admin#2026 | Gucci (Demo, prueba por vencer) |
+| Administrador | admin@samsung.com | Admin#2026 | Samsung (Lite, suspendida) |
+| Empleado | employee@samsung.com | Empleado#2026 | Samsung |
+| Administrador | admin@nokia.com | Admin#2026 | Nokia (desactivada) |
+| Cliente coworking | cliente1@example.com, cliente2@example.com, cliente3@example.com | Cliente#2026 | — |
+
+> Todos los usuarios de un mismo rol comparten contraseña y las contraseñas son públicas: si la instancia queda expuesta, conviene cambiarlas después de la demostración. Los correos de las organizaciones usan dominios de empresas reales; para que la API no les escriba, hay que dejar `Email:SmtpHost` vacío o apuntarlo a un servidor de pruebas. El detalle de lo que carga está en [`db/README.md`](db/README.md#seed_entregasql).
+
 ### Primer usuario
 
 Sin datos de prueba, la base no trae usuarios. El primero es el **SuperAdmin**, que la API crea sola en el primer arranque a partir de `SuperAdmin:Email` y `SuperAdmin:Password` (ver [SuperAdmin inicial](#superadmin-inicial)). Desde el panel, el SuperAdmin crea las organizaciones y su primer administrador, y los administradores invitan a los empleados.
@@ -327,6 +359,7 @@ backend/
 ├── db/
 │   ├── schema.sql        # Dump del esquema (sin datos), paso 1 del setup
 │   ├── seed_roles.sql    # Los cuatro roles, último paso del setup
-│   └── seed_demo.sql     # Datos de prueba opcionales (organizaciones, usuarios, espacios...)
+│   ├── seed_demo.sql     # Datos de prueba opcionales (organizaciones, usuarios, espacios...)
+│   └── seed_entrega.sql  # Datos de la entrega y de la demostración, sobre una base vacía
 └── migrations/           # Historial de cambios; el 18, el 19, el 23, el 24, el 26 y el 27 forman parte del setup
 ```
