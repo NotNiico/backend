@@ -1,0 +1,19 @@
+{$API_SITE} {
+	encode gzip
+	reverse_proxy api:8080
+}
+
+{$PANEL_SITE} {
+	reverse_proxy panel:80
+}
+
+{$COWORKING_SITE} {
+	reverse_proxy coworking:80
+}
+
+{$MAIL_SITE} {
+	basic_auth {
+		{$MAIL_USER} {$MAIL_PASSWORD_HASH}
+	}
+	reverse_proxy mail:8025
+}
