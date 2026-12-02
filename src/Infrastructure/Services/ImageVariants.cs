@@ -4,6 +4,8 @@ using Application.Exceptions;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
 
 public static class ImageVariants
@@ -16,6 +18,11 @@ public static class ImageVariants
 
     private const int FullQuality = 82;
     private const int ThumbQuality = 75;
+
+    private static readonly Configuration AcceptedFormats = new(
+        new JpegConfigurationModule(),
+        new PngConfigurationModule(),
+        new WebpConfigurationModule());
 
     public static string ThumbnailPathFor(string fullPath)
     {
@@ -35,7 +42,7 @@ public static class ImageVariants
         ImageInfo info;
         try
         {
-            info = await Image.IdentifyAsync(source, ct);
+            info = await Image.IdentifyAsync(new DecoderOptions { Configuration = AcceptedFormats }, source, ct);
         }
         catch (UnknownImageFormatException)
         {
@@ -55,6 +62,7 @@ public static class ImageVariants
 
         var decoderOptions = new DecoderOptions
         {
+            Configuration = AcceptedFormats,
             MaxFrames = 1,
             TargetSize = oversized ? new Size(FullMaxSide, FullMaxSide) : null
         };
@@ -106,7 +114,7 @@ public static class ImageVariants
         string thumbDestPath,
         CancellationToken ct = default)
     {
-        using var image = await Image.LoadAsync(source, ct);
+        using var image = await Image.LoadAsync(new DecoderOptions { Configuration = AcceptedFormats }, source, ct);
 
         image.Mutate(x =>
         {
