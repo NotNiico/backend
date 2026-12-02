@@ -95,6 +95,17 @@ public class PayoutRepository : IPayoutRepository
             new { OrgId = organizationId, PeriodEnd = periodEnd });
     }
 
+    public async Task<bool> HasNoticeAsync(int organizationId, DateTime periodEnd, string kind)
+    {
+        using var conn = CreateConnection();
+        return await conn.ExecuteScalarAsync<bool>(@"
+            SELECT CAST(CASE WHEN EXISTS (
+                SELECT 1 FROM PayoutNotices
+                WHERE OrganizationId = @OrgId AND PeriodEnd = @PeriodEnd AND Kind = @Kind
+            ) THEN 1 ELSE 0 END AS bit)",
+            new { OrgId = organizationId, PeriodEnd = periodEnd, Kind = kind });
+    }
+
     public async Task<bool> TryRecordNoticeAsync(int organizationId, DateTime periodEnd, string kind)
     {
         using var conn = CreateConnection();
