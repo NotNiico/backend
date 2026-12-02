@@ -54,7 +54,6 @@ src/
 | **Microsoft.AspNetCore.Authentication.JwtBearer** `8.0.8` | Autenticación JWT Bearer |
 | **BCrypt.Net-Next** `4.1.0` | Hash de contraseñas |
 | **Swashbuckle.AspNetCore** `6.7.3` | Documentación Swagger / OpenAPI |
-| **Microsoft.EntityFrameworkCore** `8.0.8` | Referenciado (migraciones / tooling) — el acceso a datos en runtime usa Dapper |
 
 ---
 
@@ -185,6 +184,7 @@ La configuración no sensible vive en `src/Api/appsettings.json`. Los **secretos
 | `Email:ApiKey` | Contraseña o API key del servidor SMTP (si aplica) | — | **Sí** |
 | `Frontend:BaseUrl` | URL base del panel web (links de activación y de reset de empleados y admins) | `http://localhost:5173` | No |
 | `Frontend:CoworkingBaseUrl` | URL base de la web pública de coworking (link de reset de los usuarios externos) | `http://localhost:5174` | No |
+| `Proxy:TrustForwardedHeaders` | Con `true`, la API toma la IP y el protocolo reales de los encabezados `X-Forwarded-For` y `X-Forwarded-Proto`. Activarlo solo si la API está detrás de un proxy o balanceador: sin esto, el límite de pedidos por IP trata a todos los usuarios como uno solo | `false` | No |
 | `Google:ClientId` | ID de cliente de OAuth de Google para el ingreso con Google en la web de coworking. Tiene que ser el mismo que `VITE_GOOGLE_CLIENT_ID` del `coworking-front`. Vacío: el ingreso con Google queda deshabilitado | — | No |
 | `SuperAdmin:Email` | Email del SuperAdmin que se crea al arrancar si no hay ninguno. Ver [SuperAdmin inicial](#superadmin-inicial). | `admin@tudominio.com` | No |
 | `SuperAdmin:Password` | Contraseña temporal de ese SuperAdmin (8 a 64 caracteres) | — | **Sí** |
@@ -294,7 +294,7 @@ La API queda disponible (por defecto) en:
 - **HTTP/HTTPS:** según `src/Api/Properties/launchSettings.json`
 - **Swagger UI** (solo en entorno `Development`): `/swagger`
 
-**CORS:** está habilitado para `http://localhost:5173` (`admin-front`) y `http://localhost:5174` (`coworking-front`). Si un frontend corre en otro puerto, actualizar la política en [`src/Api/Program.cs`](src/Api/Program.cs).
+**CORS:** la API acepta pedidos desde las dos URL configuradas en `Frontend:BaseUrl` (`admin-front`) y `Frontend:CoworkingBaseUrl` (`coworking-front`), que por defecto son `http://localhost:5173` y `http://localhost:5174`. Para publicar o usar otro puerto alcanza con cambiar esas dos claves; no hay que tocar código.
 
 ### Acceso desde un dispositivo físico (app mobile / Expo Go)
 

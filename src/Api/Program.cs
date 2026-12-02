@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -182,9 +183,29 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 
+var frontendOrigins = new[]
+    {
+        builder.Configuration["Frontend:BaseUrl"] ?? "http://localhost:5173",
+        builder.Configuration["Frontend:CoworkingBaseUrl"] ?? "http://localhost:5174",
+    }
+    .Select(url => url.TrimEnd('/'))
+    .Distinct()
+    .ToArray();
+
 builder.Services.AddCors(o => o.AddPolicy("AllowFrontend", p =>
-    p.WithOrigins("http://localhost:5173", "http://localhost:5174")
+    p.WithOrigins(frontendOrigins)
      .AllowAnyHeader().AllowAnyMethod()));
+
+var trustProxy = builder.Configuration.GetValue<bool>("Proxy:TrustForwardedHeaders");
+if (trustProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 
 var app = builder.Build();
 
@@ -193,6 +214,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+if (trustProxy)
+    app.UseForwardedHeaders();
 
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseCors("AllowFrontend");
