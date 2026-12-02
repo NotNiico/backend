@@ -11,6 +11,7 @@ using Application.Geo;
 using Application.Interfaces;
 using Application.Scheduling;
 using Application.Subscriptions;
+using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -26,19 +27,22 @@ public class SpacesController : ControllerBase
     private readonly ISpaceImageRepository _imageRepo;
     private readonly IFileStorage _storage;
     private readonly ISubscriptionService _subscriptions;
+    private readonly TimeProvider _clock;
 
     public SpacesController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
         ISpaceImageRepository imageRepo,
         IFileStorage storage,
-        ISubscriptionService subscriptions)
+        ISubscriptionService subscriptions,
+        TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
         _imageRepo = imageRepo;
         _storage = storage;
         _subscriptions = subscriptions;
+        _clock = clock;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -83,10 +87,10 @@ public class SpacesController : ControllerBase
     };
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] bool includeInactive = false)
     {
         var orgId = GetOrganizationId();
-        var spaces = await _spaceRepo.GetAllAsync(orgId);
+        var spaces = await _spaceRepo.GetAllAsync(orgId, includeInactive && User.IsInRole("Administrador"));
 
         return Ok(spaces.Select(ToDto));
     }
@@ -214,7 +218,44 @@ public class SpacesController : ControllerBase
         if (!result)
             return NotFound(new { message = "Espacio no encontrado." });
 
-        return Ok(new { message = "Espacio eliminado." });
+        return Ok(new { message = "Espacio dado de baja." });
+    }
+
+    [HttpGet("{id}/removal")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> GetRemoval(int id)
+    {
+        var orgId = GetOrganizationId();
+        if (await _spaceRepo.GetByIdAsync(id, orgId) == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        return Ok(TargetRemovalDto.From(await _spaceRepo.GetHistoryAsync(id, orgId, _clock.UtcNow())));
+    }
+
+    [HttpDelete("{id}/permanent")]
+    [RequireActiveSubscription]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> Remove(int id)
+    {
+        var orgId = GetOrganizationId();
+        if (await _spaceRepo.GetByIdAsync(id, orgId) == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        var history = await _spaceRepo.GetHistoryAsync(id, orgId, _clock.UtcNow());
+        switch (TargetRemoval.Decide(history))
+        {
+            case TargetRemovalKind.Blocked:
+                return Conflict(new { message = TargetRemoval.BlockedMessage(history) });
+
+            case TargetRemovalKind.Delete:
+                foreach (var image in await _spaceRepo.RemoveAsync(id, orgId))
+                    _storage.DeleteImage(image);
+                return Ok(new { deleted = true, message = "Espacio eliminado." });
+
+            default:
+                await _spaceRepo.ArchiveAsync(id, orgId, _clock.UtcNow());
+                return Ok(new { deleted = false, message = "El espacio se quitó del panel. Su historial de reservas se conserva." });
+        }
     }
 
     [HttpGet("{id}/availability")]

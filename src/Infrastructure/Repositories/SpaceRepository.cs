@@ -1,6 +1,7 @@
 namespace Infrastructure.Repositories;
 
 using Application.Interfaces;
+using Application.Scheduling;
 using Dapper;
 using Domain.Entities;
 using Microsoft.Data.SqlClient;
@@ -77,7 +78,7 @@ public class SpaceRepository : ISpaceRepository
     {
         using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync($@"
-            {SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId;
+            {SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId AND ArchivedAt IS NULL;
 
             {SelectImagesColumns}
             WHERE si.SpaceId = @Id AND si.OrganizationId = @OrgId
@@ -99,22 +100,22 @@ public class SpaceRepository : ISpaceRepository
         return space;
     }
 
-    public async Task<IEnumerable<Space>> GetAllAsync(int organizationId)
+    public async Task<IEnumerable<Space>> GetAllAsync(int organizationId, bool includeInactive = false)
     {
         using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync($@"
-            {SelectColumns} WHERE OrganizationId = @OrgId AND IsActive = 1 ORDER BY Name;
+            {SelectColumns} WHERE OrganizationId = @OrgId AND ArchivedAt IS NULL AND (@IncludeInactive = 1 OR IsActive = 1) ORDER BY Name;
 
             {SelectImagesColumns}
             INNER JOIN Spaces s ON si.SpaceId = s.Id
-            WHERE si.OrganizationId = @OrgId AND s.IsActive = 1
+            WHERE si.OrganizationId = @OrgId AND s.ArchivedAt IS NULL AND (@IncludeInactive = 1 OR s.IsActive = 1)
             ORDER BY si.SpaceId, si.SortOrder, si.Id;
 
             {SelectBusinessHoursColumns}
             INNER JOIN Spaces s ON bh.SpaceId = s.Id
-            WHERE s.OrganizationId = @OrgId AND s.IsActive = 1
+            WHERE s.OrganizationId = @OrgId AND s.ArchivedAt IS NULL AND (@IncludeInactive = 1 OR s.IsActive = 1)
             ORDER BY bh.SpaceId, bh.DayOfWeek;",
-            new { OrgId = organizationId });
+            new { OrgId = organizationId, IncludeInactive = includeInactive });
 
         var spaces = (await multi.ReadAsync<Space>()).ToList();
         var images = await multi.ReadAsync<SpaceImage>();
@@ -245,5 +246,44 @@ public class SpaceRepository : ISpaceRepository
             new { Id = id, OrgId = organizationId });
 
         return rows > 0;
+    }
+
+    public async Task<TargetHistory> GetHistoryAsync(int id, int organizationId, DateTime now)
+    {
+        using var conn = CreateConnection();
+        return await conn.QuerySingleAsync<TargetHistory>($@"
+            SELECT COUNT(*) AS Reservations,
+                   COALESCE(SUM(CASE WHEN Status IN ({TargetRemoval.ActiveStatuses}) AND EndTime > @Now THEN 1 ELSE 0 END), 0) AS Upcoming
+            FROM Reservations
+            WHERE Type = 'Space' AND TargetId = @Id AND OrganizationId = @OrgId",
+            new { Id = id, OrgId = organizationId, Now = now });
+    }
+
+    public async Task ArchiveAsync(int id, int organizationId, DateTime archivedAt)
+    {
+        using var conn = CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE Spaces SET ArchivedAt = @ArchivedAt, IsActive = 0 WHERE Id = @Id AND OrganizationId = @OrgId",
+            new { Id = id, OrgId = organizationId, ArchivedAt = archivedAt });
+    }
+
+    public async Task<IReadOnlyList<string>> RemoveAsync(int id, int organizationId)
+    {
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+        var args = new { Id = id, OrgId = organizationId };
+
+        var images = (await conn.QueryAsync<string>(
+            "SELECT Url FROM SpaceImages WHERE SpaceId = @Id AND OrganizationId = @OrgId", args, tx)).ToList();
+
+        await conn.ExecuteAsync(@"
+            DELETE FROM CoworkingRates WHERE SpaceId = @Id AND OrganizationId = @OrgId;
+            DELETE FROM SpaceImages WHERE SpaceId = @Id AND OrganizationId = @OrgId;
+            DELETE FROM SpaceBusinessHours WHERE SpaceId = @Id;
+            DELETE FROM Spaces WHERE Id = @Id AND OrganizationId = @OrgId;", args, tx);
+
+        tx.Commit();
+        return images;
     }
 }

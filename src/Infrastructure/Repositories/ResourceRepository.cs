@@ -1,6 +1,7 @@
 namespace Infrastructure.Repositories;
 
 using Application.Interfaces;
+using Application.Scheduling;
 using Dapper;
 using Domain.Entities;
 using Microsoft.Data.SqlClient;
@@ -61,7 +62,7 @@ public class ResourceRepository : IResourceRepository
     {
         using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync($@"
-            {SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId;
+            {SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId AND ArchivedAt IS NULL;
 
             {SelectBusinessHoursColumns}
             WHERE bh.ResourceId = @Id
@@ -77,17 +78,17 @@ public class ResourceRepository : IResourceRepository
         return resource;
     }
 
-    public async Task<IEnumerable<Resource>> GetAllAsync(int organizationId)
+    public async Task<IEnumerable<Resource>> GetAllAsync(int organizationId, bool includeInactive = false)
     {
         using var conn = CreateConnection();
         using var multi = await conn.QueryMultipleAsync($@"
-            {SelectColumns} WHERE OrganizationId = @OrgId AND IsActive = 1 ORDER BY Name;
+            {SelectColumns} WHERE OrganizationId = @OrgId AND ArchivedAt IS NULL AND (@IncludeInactive = 1 OR IsActive = 1) ORDER BY Name;
 
             {SelectBusinessHoursColumns}
             INNER JOIN Resources r ON bh.ResourceId = r.Id
-            WHERE r.OrganizationId = @OrgId AND r.IsActive = 1
+            WHERE r.OrganizationId = @OrgId AND r.ArchivedAt IS NULL AND (@IncludeInactive = 1 OR r.IsActive = 1)
             ORDER BY bh.ResourceId, bh.DayOfWeek;",
-            new { OrgId = organizationId });
+            new { OrgId = organizationId, IncludeInactive = includeInactive });
 
         var resources = (await multi.ReadAsync<Resource>()).ToList();
         var hours = await multi.ReadAsync<BusinessHours>();
@@ -173,5 +174,42 @@ public class ResourceRepository : IResourceRepository
             new { Id = id, OrgId = organizationId });
 
         return rows > 0;
+    }
+
+    public async Task<TargetHistory> GetHistoryAsync(int id, int organizationId, DateTime now)
+    {
+        using var conn = CreateConnection();
+        return await conn.QuerySingleAsync<TargetHistory>($@"
+            SELECT COUNT(*) AS Reservations,
+                   COALESCE(SUM(CASE WHEN Status IN ({TargetRemoval.ActiveStatuses}) AND EndTime > @Now THEN 1 ELSE 0 END), 0) AS Upcoming
+            FROM Reservations
+            WHERE Type = 'Resource' AND TargetId = @Id AND OrganizationId = @OrgId",
+            new { Id = id, OrgId = organizationId, Now = now });
+    }
+
+    public async Task ArchiveAsync(int id, int organizationId, DateTime archivedAt)
+    {
+        using var conn = CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE Resources SET ArchivedAt = @ArchivedAt, IsActive = 0 WHERE Id = @Id AND OrganizationId = @OrgId",
+            new { Id = id, OrgId = organizationId, ArchivedAt = archivedAt });
+    }
+
+    public async Task<string?> RemoveAsync(int id, int organizationId)
+    {
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+        var args = new { Id = id, OrgId = organizationId };
+
+        var image = await conn.ExecuteScalarAsync<string?>(
+            "SELECT ImageUrl FROM Resources WHERE Id = @Id AND OrganizationId = @OrgId", args, tx);
+
+        await conn.ExecuteAsync(@"
+            DELETE FROM ResourceBusinessHours WHERE ResourceId = @Id;
+            DELETE FROM Resources WHERE Id = @Id AND OrganizationId = @OrgId;", args, tx);
+
+        tx.Commit();
+        return image;
     }
 }
