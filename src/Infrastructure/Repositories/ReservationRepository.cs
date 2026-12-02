@@ -76,16 +76,6 @@ public class ReservationRepository : IReservationRepository
             splitOn: SplitOn);
     }
 
-    public async Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId)
-    {
-        using var conn = CreateConnection();
-        return await conn.QueryAsync<Reservation, User, Approval, User, Payment, Reservation>(
-            $"{SelectWithUserAndTarget} WHERE r.UserId = @UserId AND r.OrganizationId = @OrgId ORDER BY r.StartTime DESC, r.Id",
-            Map,
-            new { UserId = userId, OrgId = organizationId },
-            splitOn: SplitOn);
-    }
-
     public async Task<IEnumerable<Reservation>> GetAllByUserIdAsync(int userId)
     {
         using var conn = CreateConnection();

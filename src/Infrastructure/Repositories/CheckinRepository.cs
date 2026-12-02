@@ -21,14 +21,6 @@ public class CheckinRepository : ICheckinRepository
         SELECT Id, OrganizationId, ReservationId, Code, CheckedInAt, CreatedAt
         FROM Checkins";
 
-    public async Task<Checkin?> GetByIdAsync(int id, int organizationId)
-    {
-        using var conn = CreateConnection();
-        return await conn.QuerySingleOrDefaultAsync<Checkin>(
-            $"{SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId",
-            new { Id = id, OrgId = organizationId });
-    }
-
     public async Task<Checkin?> GetByReservationIdAsync(int reservationId, int organizationId)
     {
         using var conn = CreateConnection();

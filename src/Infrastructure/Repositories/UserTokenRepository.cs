@@ -39,14 +39,6 @@ public class UserTokenRepository : IUserTokenRepository
             new { TokenHash = tokenHash, Purpose = purpose.ToString() });
     }
 
-    public async Task<UserToken?> GetUnusedByUserAsync(int userId, UserTokenPurpose purpose)
-    {
-        using var conn = CreateConnection();
-        return await conn.QueryFirstOrDefaultAsync<UserToken>(
-            $"{SelectToken} WHERE UserId = @UserId AND Purpose = @Purpose AND UsedAt IS NULL ORDER BY CreatedAt DESC",
-            new { UserId = userId, Purpose = purpose.ToString() });
-    }
-
     public async Task<bool> MarkUsedAsync(int id, DateTime usedAt)
     {
         using var conn = CreateConnection();

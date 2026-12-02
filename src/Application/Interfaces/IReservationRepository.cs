@@ -9,7 +9,6 @@ public interface IReservationRepository
 {
     Task<Reservation?> GetByIdAsync(int id, int organizationId);
     Task<IEnumerable<Reservation>> GetAllByOrganizationAsync(int organizationId);
-    Task<IEnumerable<Reservation>> GetAllByUserAsync(int userId, int organizationId);
     Task<IEnumerable<Reservation>> GetAllByUserIdAsync(int userId);
     Task<Reservation?> GetByIdForUserAsync(int id, int userId);
     Task<PagedResult<Reservation>> GetFilteredAsync(int organizationId, int? userId, string[]? statuses, DateTime? from, DateTime? to, ReservationType? type, string? search, ReservationListType? listType, ReservationOrigin? origin, DateTime utcNow, int page, int pageSize, ReservationSort? sort = null);
