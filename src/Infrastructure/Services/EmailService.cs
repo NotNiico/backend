@@ -99,13 +99,6 @@ public class EmailService : IEmailService
             $"<p><a href=\"{resetLink}\">Restablecer contraseña</a></p>" +
             $"<p>Este link expira en 1 hora. Si no lo solicitaste, ignorá este email.</p>");
 
-    public Task SendEmailVerificationAsync(string to, string fullName, string verificationLink) =>
-        SendAsync(to, "Verificá tu cuenta",
-            $"<p>Hola {fullName},</p>" +
-            $"<p>Verificá tu dirección de email haciendo click en el siguiente link:</p>" +
-            $"<p><a href=\"{verificationLink}\">Verificar email</a></p>" +
-            $"<p>Este link expira en 24 horas.</p>");
-
     public Task SendEmailChangeConfirmationAsync(string to, string fullName, string confirmationLink) =>
         SendAsync(to, "Confirmá tu nuevo email",
             $"<p>Hola {WebUtility.HtmlEncode(fullName)},</p>" +
