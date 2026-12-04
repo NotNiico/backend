@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -23,6 +24,7 @@ public class ReservationsController : ControllerBase
     private readonly ICheckinRepository _checkinRepo;
     private readonly IOrganizationRepository _orgRepo;
     private readonly ICoworkingBookingService _coworking;
+    private readonly ISubscriptionService _subscriptions;
     private readonly TimeProvider _clock;
 
     public ReservationsController(
@@ -33,6 +35,7 @@ public class ReservationsController : ControllerBase
         ICheckinRepository checkinRepo,
         IOrganizationRepository orgRepo,
         ICoworkingBookingService coworking,
+        ISubscriptionService subscriptions,
         TimeProvider clock)
     {
         _reservationRepo = reservationRepo;
@@ -42,6 +45,7 @@ public class ReservationsController : ControllerBase
         _checkinRepo = checkinRepo;
         _orgRepo = orgRepo;
         _coworking = coworking;
+        _subscriptions = subscriptions;
         _clock = clock;
     }
 
@@ -65,6 +69,7 @@ public class ReservationsController : ControllerBase
         [FromQuery] ReservationOrigin? origin,
         [FromQuery] ReservationSortField? sortBy,
         [FromQuery] SortDirection? sortDir,
+        [FromQuery] bool mine = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
@@ -72,7 +77,7 @@ public class ReservationsController : ControllerBase
         if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
         var orgId = GetOrganizationId();
-        int? userId = IsAdmin() ? null : GetUserId();
+        int? userId = IsAdmin() && !mine ? null : GetUserId();
 
         var statuses = status?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var sort = await ReservationSortQuery.BuildAsync(sortBy, sortDir, orgId, _orgRepo, _clock);
@@ -105,6 +110,7 @@ public class ReservationsController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription(ForReservations = true)]
     public async Task<IActionResult> Create([FromBody] CreateReservationDto dto)
     {
         var orgId = GetOrganizationId();
@@ -133,6 +139,9 @@ public class ReservationsController : ControllerBase
             var space = await _spaceRepo.GetByIdAsync(dto.TargetId, orgId);
             if (space == null)
                 return BadRequest(new { message = "Espacio no encontrado." });
+
+            if (!space.IsActive)
+                return BadRequest(new { message = "El espacio está dado de baja y no se puede reservar." });
 
             var zone = AppTimeZone.Resolve(org?.TimeZoneId);
 
@@ -166,6 +175,9 @@ public class ReservationsController : ControllerBase
             var resource = await _resourceRepo.GetByIdAsync(dto.TargetId, orgId);
             if (resource == null)
                 return BadRequest(new { message = "Recurso no encontrado." });
+
+            if (!resource.IsActive)
+                return BadRequest(new { message = "El recurso está dado de baja y no se puede reservar." });
 
             var zone = AppTimeZone.Resolve(org?.TimeZoneId);
             var localStart = AppTimeZone.ToLocal(dto.StartTime, zone);
@@ -237,14 +249,14 @@ public class ReservationsController : ControllerBase
         }
         else
         {
-            // El QR de check-in solo se genera si la organización tiene el check-in habilitado.
-            if (org?.CheckinEnabled == true)
+            // El código de check-in solo se genera si la organización tiene el check-in habilitado.
+            if ((await _subscriptions.GetAccessAsync(orgId)).CheckinEnabled)
             {
                 await _checkinRepo.CreateAsync(new Checkin
                 {
                     OrganizationId = orgId,
                     ReservationId = id,
-                    QrToken = Guid.NewGuid().ToString("N")
+                    Code = Guid.NewGuid().ToString("N")
                 });
             }
         }

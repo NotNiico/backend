@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -11,6 +12,7 @@ using Application.DTOs.Users;
 using Application.Exceptions;
 using Application.Interfaces;
 using Application.Security;
+using Application.Subscriptions;
 using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
@@ -25,6 +27,7 @@ public class UsersController : ControllerBase
     private readonly IOrganizationRepository _orgRepo;
     private readonly IEmailService _emailService;
     private readonly IAuthService _authService;
+    private readonly ISubscriptionService _subscriptions;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -34,6 +37,7 @@ public class UsersController : ControllerBase
         IOrganizationRepository orgRepo,
         IEmailService emailService,
         IAuthService authService,
+        ISubscriptionService subscriptions,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -42,9 +46,13 @@ public class UsersController : ControllerBase
         _orgRepo = orgRepo;
         _emailService = emailService;
         _authService = authService;
+        _subscriptions = subscriptions;
         _config = config;
         _clock = clock;
     }
+
+    private Task<string?> CheckUserLimitAsync() =>
+        _subscriptions.CheckLimitAsync(GetOrganizationId(), PlanLimit.Users);
 
     private int GetOrganizationId() => User.GetOrganizationId();
 
@@ -62,6 +70,7 @@ public class UsersController : ControllerBase
         OrganizationId = u.OrganizationId,
         IsActive = u.IsActive,
         MustChangePassword = u.MustChangePassword,
+        HasPassword = u.HasPassword,
         InvitationPending = !u.IsActive && u.HasPendingInvitation,
         CreatedAt = u.CreatedAt
     };
@@ -78,7 +87,9 @@ public class UsersController : ControllerBase
         {
             var organization = await _orgRepo.GetByIdAsync(orgId);
             dto.OrganizationName = organization?.Name;
-            dto.OrganizationCoworkingEnabled = organization?.CoworkingPublicEnabled ?? false;
+            var access = organization != null ? await _subscriptions.GetAccessAsync(orgId) : null;
+            dto.OrganizationCoworkingEnabled = access?.CoworkingEnabled ?? false;
+            dto.OrganizationReportsEnabled = access?.ReportsEnabled ?? false;
         }
 
         return Ok(dto);
@@ -185,6 +196,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id}/role")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> UpdateRole(int id, [FromBody] UpdateUserRoleDto dto)
     {
@@ -206,6 +218,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id}/deactivate")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Deactivate(int id)
     {
@@ -224,6 +237,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("{id}/activate")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Activate(int id)
     {
@@ -234,12 +248,16 @@ public class UsersController : ControllerBase
         if (user.IsActive)
             return BadRequest(new { message = "El usuario ya está activo." });
 
+        if (!user.HasPendingInvitation && await CheckUserLimitAsync() is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
+
         user.IsActive = true;
         await _userRepo.UpdateAsync(user);
         return Ok(new { message = "Usuario activado." });
     }
 
     [HttpPost("invite")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Invite([FromBody] InviteUserDto dto)
     {
@@ -255,6 +273,9 @@ public class UsersController : ControllerBase
         var org = await _orgRepo.GetByIdAsync(orgId);
         if (org == null)
             return NotFound(new { message = "Organización no encontrada." });
+
+        if (await CheckUserLimitAsync() is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var user = new User
         {
@@ -279,6 +300,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost("{id}/resend-invite")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> ResendInvite(int id)
     {
@@ -288,6 +310,9 @@ public class UsersController : ControllerBase
 
         if (user.IsActive)
             return BadRequest(new { message = "El usuario ya activó su cuenta." });
+
+        if (!user.HasPendingInvitation && await CheckUserLimitAsync() is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var orgId = GetOrganizationId();
         var org = await _orgRepo.GetByIdAsync(orgId);

@@ -55,7 +55,7 @@ public class CheckinsController : ControllerBase
         {
             Id = checkin.Id,
             ReservationId = checkin.ReservationId,
-            QrToken = checkin.QrToken,
+            Code = checkin.Code,
             CheckedInAt = checkin.CheckedInAt,
             CreatedAt = checkin.CreatedAt
         });
@@ -66,17 +66,20 @@ public class CheckinsController : ControllerBase
     {
         var orgId = GetOrganizationId();
 
-        if (string.IsNullOrWhiteSpace(dto.QrToken))
-            return BadRequest(new { message = "QrToken requerido." });
+        if (string.IsNullOrWhiteSpace(dto.Code))
+            return BadRequest(new { message = "Falta el código de check-in." });
 
-        var checkin = await _checkinRepo.GetByQrTokenAsync(dto.QrToken, orgId);
+        var checkin = await _checkinRepo.GetByCodeAsync(dto.Code, orgId);
         if (checkin == null)
-            return NotFound(new { message = "QR inválido." });
+            return NotFound(new { message = "Código de check-in inválido." });
 
         if (checkin.CheckedInAt != null)
             return Conflict(new { message = "El check-in ya fue realizado.", checkedInAt = checkin.CheckedInAt });
 
         var reservation = await _reservationRepo.GetByIdAsync(checkin.ReservationId, orgId);
+        if (reservation != null && reservation.UserId != GetUserId())
+            return Forbid();
+
         if (reservation == null || reservation.Status != "Confirmed")
             return BadRequest(new { message = "La reserva no está confirmada." });
 

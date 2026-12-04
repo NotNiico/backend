@@ -12,6 +12,7 @@ public class PayoutAccountService : IPayoutAccountService
     private readonly IOrganizationRepository _orgs;
     private readonly IUserRepository _users;
     private readonly IPayoutNotifier _notifier;
+    private readonly ISubscriptionService _subscriptions;
     private readonly TimeProvider _clock;
 
     public PayoutAccountService(
@@ -19,12 +20,14 @@ public class PayoutAccountService : IPayoutAccountService
         IOrganizationRepository orgs,
         IUserRepository users,
         IPayoutNotifier notifier,
+        ISubscriptionService subscriptions,
         TimeProvider clock)
     {
         _accounts = accounts;
         _orgs = orgs;
         _users = users;
         _notifier = notifier;
+        _subscriptions = subscriptions;
         _clock = clock;
     }
 
@@ -42,7 +45,7 @@ public class PayoutAccountService : IPayoutAccountService
         var org = await _orgs.GetByIdAsync(organizationId)
             ?? throw new InvalidOperationException("Organización no encontrada.");
 
-        if (!org.CoworkingPublicEnabled)
+        if (!(await _subscriptions.GetAccessAsync(organizationId)).CoworkingEnabled)
             throw new InvalidOperationException("La cuenta para liquidaciones solo se usa con el coworking habilitado.");
 
         var user = await _users.GetByIdAsync(userId);

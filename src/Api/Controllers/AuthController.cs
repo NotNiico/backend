@@ -36,6 +36,21 @@ public class AuthController : ControllerBase
         }
     }
 
+    [HttpPost("external")]
+    [EnableRateLimiting(CredentialsPolicy)]
+    public async Task<IActionResult> ExternalLogin([FromBody] ExternalLoginDto dto)
+    {
+        try
+        {
+            var result = await _authService.ExternalLoginAsync(dto);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshDto dto)
     {
@@ -85,6 +100,14 @@ public class AuthController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
+    }
+
+    [HttpPost("register/organization")]
+    [EnableRateLimiting(CredentialsPolicy)]
+    public async Task<IActionResult> RegisterOrganization([FromBody] RegisterOrganizationDto dto)
+    {
+        await _authService.RegisterOrganizationAsync(dto);
+        return Ok(new { message = "En unos minutos llega un email con el enlace para activar la cuenta." });
     }
 
     [HttpPost("activate")]

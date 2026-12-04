@@ -22,10 +22,10 @@ public class CoworkingRateRepository : ICoworkingRateRepository
     public async Task<IEnumerable<SpaceRateDto>> GetSpacesWithRatesAsync(int organizationId)
     {
         using var conn = CreateConnection();
-        using var multi = await conn.QueryMultipleAsync(@"
+        using var multi = await conn.QueryMultipleAsync($@"
             SELECT s.Id AS SpaceId, s.Name AS SpaceName,
                    s.MinDurationMinutes, s.MaxDurationMinutes,
-                   o.CoworkingPublicEnabled,
+                   CAST(CASE WHEN {SubscriptionSql.CoworkingEnabled} THEN 1 ELSE 0 END AS bit) AS CoworkingPublicEnabled,
                    cr.HourlyPrice, cr.DailyPrice,
                    COALESCE(cr.Currency, 'ARS') AS Currency,
                    cr.UpdatedAt

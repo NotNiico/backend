@@ -2,6 +2,7 @@ namespace Api.Controllers;
 
 using System.Security.Claims;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Application.DTOs;
@@ -9,6 +10,8 @@ using Application.Exceptions;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Scheduling;
+using Application.Subscriptions;
+using Application.Time;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -23,20 +26,23 @@ public class SpacesController : ControllerBase
     private readonly IReservationRepository _reservationRepo;
     private readonly ISpaceImageRepository _imageRepo;
     private readonly IFileStorage _storage;
-    private readonly IOrganizationRepository _orgRepo;
+    private readonly ISubscriptionService _subscriptions;
+    private readonly TimeProvider _clock;
 
     public SpacesController(
         ISpaceRepository spaceRepo,
         IReservationRepository reservationRepo,
         ISpaceImageRepository imageRepo,
         IFileStorage storage,
-        IOrganizationRepository orgRepo)
+        ISubscriptionService subscriptions,
+        TimeProvider clock)
     {
         _spaceRepo = spaceRepo;
         _reservationRepo = reservationRepo;
         _imageRepo = imageRepo;
         _storage = storage;
-        _orgRepo = orgRepo;
+        _subscriptions = subscriptions;
+        _clock = clock;
     }
 
     private int GetOrganizationId() => User.GetOrganizationId();
@@ -46,8 +52,8 @@ public class SpacesController : ControllerBase
         if (!isCoworking || wasCoworking)
             return null;
 
-        var organization = await _orgRepo.GetByIdAsync(orgId);
-        return CoworkingPublishing.ValidateSpace(organization?.CoworkingPublicEnabled ?? false, wasCoworking, isCoworking);
+        var access = await _subscriptions.GetAccessAsync(orgId);
+        return CoworkingPublishing.ValidateSpace(access.CoworkingEnabled, wasCoworking, isCoworking);
     }
 
     private SpaceDto ToDto(Space s) => new()
@@ -81,10 +87,10 @@ public class SpacesController : ControllerBase
     };
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] bool includeInactive = false)
     {
         var orgId = GetOrganizationId();
-        var spaces = await _spaceRepo.GetAllAsync(orgId);
+        var spaces = await _spaceRepo.GetAllAsync(orgId, includeInactive && User.IsInRole("Administrador"));
 
         return Ok(spaces.Select(ToDto));
     }
@@ -102,6 +108,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPost]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Create([FromBody] CreateSpaceDto dto)
     {
@@ -115,6 +122,9 @@ public class SpacesController : ControllerBase
 
         if (await ValidateCoworkingAsync(orgId, false, dto.IsCoworking) is string coworkingError)
             return BadRequest(new { message = coworkingError });
+
+        if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         var space = new Space
         {
@@ -148,6 +158,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSpaceDto dto)
     {
@@ -159,6 +170,10 @@ public class SpacesController : ControllerBase
 
         if (await ValidateCoworkingAsync(orgId, existing.IsCoworking, dto.IsCoworking) is string coworkingError)
             return BadRequest(new { message = coworkingError });
+
+        if (!existing.IsActive && dto.IsActive
+            && await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Spaces) is string planError)
+            return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
         existing.Name = dto.Name;
         existing.Description = dto.Description;
@@ -193,6 +208,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Delete(int id)
     {
@@ -202,7 +218,44 @@ public class SpacesController : ControllerBase
         if (!result)
             return NotFound(new { message = "Espacio no encontrado." });
 
-        return Ok(new { message = "Espacio eliminado." });
+        return Ok(new { message = "Espacio dado de baja." });
+    }
+
+    [HttpGet("{id}/removal")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> GetRemoval(int id)
+    {
+        var orgId = GetOrganizationId();
+        if (await _spaceRepo.GetByIdAsync(id, orgId) == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        return Ok(TargetRemovalDto.From(await _spaceRepo.GetHistoryAsync(id, orgId, _clock.UtcNow())));
+    }
+
+    [HttpDelete("{id}/permanent")]
+    [RequireActiveSubscription]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> Remove(int id)
+    {
+        var orgId = GetOrganizationId();
+        if (await _spaceRepo.GetByIdAsync(id, orgId) == null)
+            return NotFound(new { message = "Espacio no encontrado." });
+
+        var history = await _spaceRepo.GetHistoryAsync(id, orgId, _clock.UtcNow());
+        switch (TargetRemoval.Decide(history))
+        {
+            case TargetRemovalKind.Blocked:
+                return Conflict(new { message = TargetRemoval.BlockedMessage(history) });
+
+            case TargetRemovalKind.Delete:
+                foreach (var image in await _spaceRepo.RemoveAsync(id, orgId))
+                    _storage.DeleteImage(image);
+                return Ok(new { deleted = true, message = "Espacio eliminado." });
+
+            default:
+                await _spaceRepo.ArchiveAsync(id, orgId, _clock.UtcNow());
+                return Ok(new { deleted = false, message = "El espacio se quitó del panel. Su historial de reservas se conserva." });
+        }
     }
 
     [HttpGet("{id}/availability")]
@@ -238,6 +291,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpPost("{id}/images")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     [RequestSizeLimit(ImageUploadExtensions.MaxFileSizeBytes + 8192)]
     public async Task<IActionResult> UploadImage(int id, IFormFile file, CancellationToken ct)
@@ -294,6 +348,7 @@ public class SpacesController : ControllerBase
     }
 
     [HttpDelete("{id}/images/{imageId}")]
+    [RequireActiveSubscription]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> DeleteImage(int id, int imageId)
     {

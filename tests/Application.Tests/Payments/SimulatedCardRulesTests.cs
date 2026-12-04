@@ -35,6 +35,32 @@ public class SimulatedCardRulesTests
     }
 
     [Fact]
+    public void A_token_keeps_the_last_four_digits_so_the_saved_card_behaves_like_the_real_one()
+    {
+        var token = SimulatedCardRules.TokenFor("0002", "a1b2c3d4e5f6");
+
+        Assert.Equal("sim_0002_a1b2c3d4e5f6", token);
+        Assert.Equal("0002", SimulatedCardRules.Last4FromToken(token));
+    }
+
+    [Theory]
+    [InlineData("tok_123")]
+    [InlineData("sim_12_abc")]
+    [InlineData("other_4242_abc")]
+    public void A_foreign_token_has_no_last_four(string token)
+    {
+        Assert.Null(SimulatedCardRules.Last4FromToken(token));
+    }
+
+    [Fact]
+    public void A_stored_status_detail_gives_back_its_message()
+    {
+        Assert.Equal("La tarjeta no tiene fondos suficientes.", SimulatedCardRules.MessageFor("insufficient_funds"));
+        Assert.Null(SimulatedCardRules.MessageFor(SimulatedCardRules.ApprovedDetail));
+        Assert.Null(SimulatedCardRules.MessageFor("unknown"));
+    }
+
+    [Fact]
     public void Rejections_have_distinct_messages()
     {
         var messages = new[] { "0002", "9995", "0069", "0127", "0119" }

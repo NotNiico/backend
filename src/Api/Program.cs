@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -23,6 +24,11 @@ SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PaymentStatus>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerAccount>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<LedgerEntryKind>());
 SqlMapper.AddTypeHandler(new EnumStringTypeHandler<PayoutKind>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<SubscriptionStatus>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<SuspensionReason>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<SubscriptionEventKind>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<InvoiceKind>());
+SqlMapper.AddTypeHandler(new EnumStringTypeHandler<InvoiceStatus>());
 SqlMapper.AddTypeHandler(new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(typeof(DateTime?), new UtcDateTimeTypeHandler());
 SqlMapper.AddTypeHandler(new TimeOnlyTypeHandler());
@@ -55,9 +61,14 @@ builder.Services.AddScoped<ILedgerRepository, LedgerRepository>();
 builder.Services.AddScoped<IPayoutAccountRepository, PayoutAccountRepository>();
 builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
+builder.Services.AddScoped<IPlanRepository, PlanRepository>();
+builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
+builder.Services.AddScoped<ISubscriptionInvoiceRepository, SubscriptionInvoiceRepository>();
+builder.Services.AddScoped<IReportRepository, ReportRepository>();
 
 // Servicios
 builder.Services.AddScoped<IJwtService, JwtService>();
+builder.Services.AddScoped<IExternalIdentityValidator, GoogleIdentityValidator>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IPaymentGateway, SimulatedPaymentGateway>();
@@ -66,6 +77,9 @@ builder.Services.AddScoped<IPayoutNotifier, PayoutNotifier>();
 builder.Services.AddScoped<IPayoutAccountService, PayoutAccountService>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<ICoworkingBookingService, CoworkingBookingService>();
+builder.Services.AddScoped<ISubscriptionNotifier, SubscriptionNotifier>();
+builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
+builder.Services.AddScoped<ISubscriptionBillingService, SubscriptionBillingService>();
 builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
@@ -77,7 +91,7 @@ builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(client =>
 builder.Services.AddHostedService<Api.BackgroundServices.SuperAdminBootstrapService>();
 builder.Services.AddHostedService<Api.BackgroundServices.ReservationExpirationService>();
 builder.Services.AddHostedService<Api.BackgroundServices.MonthlyPayoutService>();
-
+builder.Services.AddHostedService<Api.BackgroundServices.SubscriptionLifecycleService>();
 // Almacenamiento de imágenes en {contentRoot}/wwwroot/uploads
 var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 builder.Services.AddSingleton<IFileStorage>(_ => new LocalFileStorage(webRootPath));
@@ -169,9 +183,29 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 
+var frontendOrigins = new[]
+    {
+        builder.Configuration["Frontend:BaseUrl"] ?? "http://localhost:5173",
+        builder.Configuration["Frontend:CoworkingBaseUrl"] ?? "http://localhost:5174",
+    }
+    .Select(url => url.TrimEnd('/'))
+    .Distinct()
+    .ToArray();
+
 builder.Services.AddCors(o => o.AddPolicy("AllowFrontend", p =>
-    p.WithOrigins("http://localhost:5173", "http://localhost:5174")
+    p.WithOrigins(frontendOrigins)
      .AllowAnyHeader().AllowAnyMethod()));
+
+var trustProxy = builder.Configuration.GetValue<bool>("Proxy:TrustForwardedHeaders");
+if (trustProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 
 var app = builder.Build();
 
@@ -180,6 +214,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+if (trustProxy)
+    app.UseForwardedHeaders();
 
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseCors("AllowFrontend");

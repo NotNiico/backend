@@ -16,7 +16,6 @@ public class CoworkingBookingService : ICoworkingBookingService
     private readonly ISpaceRepository _spaces;
     private readonly IOrganizationRepository _orgs;
     private readonly IApprovalRepository _approvals;
-    private readonly ICheckinRepository _checkins;
     private readonly IPaymentGateway _gateway;
     private readonly IReservationNotifier _notifier;
     private readonly TimeProvider _clock;
@@ -29,7 +28,6 @@ public class CoworkingBookingService : ICoworkingBookingService
         ISpaceRepository spaces,
         IOrganizationRepository orgs,
         IApprovalRepository approvals,
-        ICheckinRepository checkins,
         IPaymentGateway gateway,
         IReservationNotifier notifier,
         TimeProvider clock,
@@ -41,7 +39,6 @@ public class CoworkingBookingService : ICoworkingBookingService
         _spaces = spaces;
         _orgs = orgs;
         _approvals = approvals;
-        _checkins = checkins;
         _gateway = gateway;
         _notifier = notifier;
         _clock = clock;
@@ -223,17 +220,5 @@ public class CoworkingBookingService : ICoworkingBookingService
     private async Task ConfirmAsync(int reservationId, int organizationId)
     {
         await _reservations.UpdateStatusAsync(reservationId, "Confirmed", organizationId);
-
-        var org = await _orgs.GetByIdAsync(organizationId);
-        if (org?.CheckinEnabled != true) return;
-
-        if (await _checkins.GetByReservationIdAsync(reservationId, organizationId) != null) return;
-
-        await _checkins.CreateAsync(new Checkin
-        {
-            OrganizationId = organizationId,
-            ReservationId = reservationId,
-            QrToken = Guid.NewGuid().ToString("N")
-        });
     }
 }

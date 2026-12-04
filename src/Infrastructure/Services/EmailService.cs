@@ -2,6 +2,7 @@ namespace Infrastructure.Services;
 
 using Application.Emails;
 using Application.Interfaces;
+using Application.Subscriptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using System.Net;
@@ -53,12 +54,16 @@ public class EmailService : IEmailService
         await client.SendMailAsync(message);
     }
 
-    public Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword) =>
+    public Task SendWelcomeAdminAsync(string to, string fullName, string temporaryPassword, string? trialEndsText = null) =>
         SendAsync(to, "Tu cuenta Optimeet está lista",
             $"<p>Hola {fullName},</p>" +
             $"<p>Tu cuenta de administrador en Optimeet está lista.</p>" +
             $"<p><strong>Contraseña temporal:</strong> {temporaryPassword}</p>" +
-            $"<p>Ingresá al manager web y cambiá tu contraseña al iniciar sesión.</p>");
+            $"<p>Ingresá al manager web y cambiá tu contraseña al iniciar sesión.</p>" +
+            (trialEndsText is null
+                ? ""
+                : $"<p>Tu organización arranca con una prueba gratuita hasta el {WebUtility.HtmlEncode(trialEndsText)}. " +
+                  "En Mi plan podés ver qué incluye y qué plan sigue después.</p>"));
 
     public Task SendInvitationAsync(string to, string fullName, string organizationName, string activationLink) =>
         SendAsync(to, "Te invitaron a Optimeet",
@@ -67,19 +72,32 @@ public class EmailService : IEmailService
             $"<p><a href=\"{activationLink}\">Activá tu cuenta</a></p>" +
             $"<p>Este link expira en 72 horas.</p>");
 
+    public Task SendOrganizationSignupAsync(string to, string fullName, string organizationName, string activationLink, string? trialEndsText)
+    {
+        var paragraphs = new List<string>
+        {
+            Greeting(fullName),
+            EmailTemplates.Paragraph(
+                $"Registraste <strong>{EmailTemplates.Encode(organizationName)}</strong> en Optimeet. " +
+                "Para entrar al panel, activá tu cuenta y elegí una contraseña."),
+        };
+        if (trialEndsText is not null)
+            paragraphs.Add(EmailTemplates.Paragraph(
+                $"La prueba gratuita dura hasta el <strong>{EmailTemplates.Encode(trialEndsText)}</strong>. " +
+                "En Mi plan podés ver qué incluye y elegir un plan cuando quieras."));
+        paragraphs.Add(EmailTemplates.Paragraph(
+            $"El enlace vence en {OrganizationSignup.ActivationHours} horas. Si no registraste esta empresa, podés ignorar este email."));
+
+        return SendAsync(to, "Activá tu cuenta de Optimeet",
+            EmailTemplates.Render("Activá tu cuenta", paragraphs, ("Activar mi cuenta", activationLink)));
+    }
+
     public Task SendPasswordResetAsync(string to, string fullName, string resetLink) =>
         SendAsync(to, "Recuperá tu contraseña",
             $"<p>Hola {fullName},</p>" +
             $"<p>Solicitaste restablecer tu contraseña de Optimeet.</p>" +
             $"<p><a href=\"{resetLink}\">Restablecer contraseña</a></p>" +
             $"<p>Este link expira en 1 hora. Si no lo solicitaste, ignorá este email.</p>");
-
-    public Task SendEmailVerificationAsync(string to, string fullName, string verificationLink) =>
-        SendAsync(to, "Verificá tu cuenta",
-            $"<p>Hola {fullName},</p>" +
-            $"<p>Verificá tu dirección de email haciendo click en el siguiente link:</p>" +
-            $"<p><a href=\"{verificationLink}\">Verificar email</a></p>" +
-            $"<p>Este link expira en 24 horas.</p>");
 
     public Task SendEmailChangeConfirmationAsync(string to, string fullName, string confirmationLink) =>
         SendAsync(to, "Confirmá tu nuevo email",
@@ -233,4 +251,53 @@ public class EmailService : IEmailService
                     "liquidación, el primer día del mes."),
             ],
             ("Cargar la cuenta", link)));
+
+    private static IEnumerable<string> PlanChangeNotes(TrialEmailDetails d, bool alreadyChanged)
+    {
+        if (d.LostFeaturesText.Length > 0)
+            yield return EmailTemplates.Paragraph(alreadyChanged
+                ? $"El plan {EmailTemplates.Encode(d.NextPlanName)} no incluye {EmailTemplates.Encode(d.LostFeaturesText)}, así que dejaron de estar disponibles."
+                : $"El plan {EmailTemplates.Encode(d.NextPlanName)} no incluye {EmailTemplates.Encode(d.LostFeaturesText)}.");
+
+        if (d.ExceededLimitsText.Length > 0)
+            yield return EmailTemplates.Paragraph(
+                $"Hoy {(alreadyChanged ? "tenés" : "vas a tener")} más de lo que permite el plan " +
+                $"({EmailTemplates.Encode(d.ExceededLimitsText)}). No se borra nada, pero no se pueden sumar más hasta liberar lugar.");
+    }
+
+    public Task SendTrialEndingAsync(string to, string fullName, TrialEmailDetails details) =>
+        SendAsync(to, $"La prueba de Optimeet termina el {details.DateText}", EmailTemplates.Render("Tu prueba termina pronto",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"La prueba gratuita de <strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> termina el " +
+                    $"<strong>{EmailTemplates.Encode(details.DateText)}</strong>. Ese día la organización pasa al plan " +
+                    $"<strong>{EmailTemplates.Encode(details.NextPlanName)}</strong> ({EmailTemplates.Encode(details.NextPlanPriceText)})."),
+                .. PlanChangeNotes(details, alreadyChanged: false),
+                EmailTemplates.Paragraph("Si preferís otro plan, podés elegirlo desde Mi plan antes de esa fecha."),
+            ],
+            ("Ver mi plan", details.Link)));
+
+    public Task SendTrialEndedAsync(string to, string fullName, TrialEmailDetails details) =>
+        SendAsync(to, $"Terminó la prueba de Optimeet: pasaste al plan {details.NextPlanName}", EmailTemplates.Render("Terminó la prueba",
+            [
+                Greeting(fullName),
+                EmailTemplates.Paragraph(
+                    $"La prueba gratuita de <strong>{EmailTemplates.Encode(details.OrganizationName)}</strong> terminó y la " +
+                    $"organización pasó al plan <strong>{EmailTemplates.Encode(details.NextPlanName)}</strong> " +
+                    $"({EmailTemplates.Encode(details.NextPlanPriceText)})."),
+                .. PlanChangeNotes(details, alreadyChanged: true),
+                EmailTemplates.Paragraph(
+                    $"La primera factura vence hoy. Hay tiempo hasta el <strong>{EmailTemplates.Encode(details.DateText)}</strong> " +
+                    "para pagarla desde Mi plan; después, la cuenta queda suspendida hasta regularizarla. También podés elegir otro plan."),
+            ],
+            ("Pagar desde Mi plan", details.Link)));
+
+    public Task SendSubscriptionNoticeAsync(string to, string fullName, SubscriptionNotice notice) =>
+        SendAsync(to, notice.Subject, EmailTemplates.Render(notice.Title,
+            [
+                Greeting(fullName),
+                .. notice.Paragraphs.Select(p => EmailTemplates.Paragraph(EmailTemplates.Encode(p))),
+            ],
+            (notice.ButtonLabel, notice.Link)));
 }

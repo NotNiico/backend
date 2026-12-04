@@ -18,16 +18,8 @@ public class CheckinRepository : ICheckinRepository
     private SqlConnection CreateConnection() => new(_connectionString);
 
     private const string SelectColumns = @"
-        SELECT Id, OrganizationId, ReservationId, QrToken, CheckedInAt, CreatedAt
+        SELECT Id, OrganizationId, ReservationId, Code, CheckedInAt, CreatedAt
         FROM Checkins";
-
-    public async Task<Checkin?> GetByIdAsync(int id, int organizationId)
-    {
-        using var conn = CreateConnection();
-        return await conn.QuerySingleOrDefaultAsync<Checkin>(
-            $"{SelectColumns} WHERE Id = @Id AND OrganizationId = @OrgId",
-            new { Id = id, OrgId = organizationId });
-    }
 
     public async Task<Checkin?> GetByReservationIdAsync(int reservationId, int organizationId)
     {
@@ -37,21 +29,21 @@ public class CheckinRepository : ICheckinRepository
             new { ReservationId = reservationId, OrgId = organizationId });
     }
 
-    public async Task<Checkin?> GetByQrTokenAsync(string qrToken, int organizationId)
+    public async Task<Checkin?> GetByCodeAsync(string code, int organizationId)
     {
         using var conn = CreateConnection();
         return await conn.QuerySingleOrDefaultAsync<Checkin>(
-            $"{SelectColumns} WHERE QrToken = @QrToken AND OrganizationId = @OrgId",
-            new { QrToken = qrToken, OrgId = organizationId });
+            $"{SelectColumns} WHERE Code = @Code AND OrganizationId = @OrgId",
+            new { Code = code, OrgId = organizationId });
     }
 
     public async Task<int> CreateAsync(Checkin checkin)
     {
         using var conn = CreateConnection();
         return await conn.ExecuteScalarAsync<int>(@"
-            INSERT INTO Checkins (OrganizationId, ReservationId, QrToken, CheckedInAt)
+            INSERT INTO Checkins (OrganizationId, ReservationId, Code, CheckedInAt)
             OUTPUT INSERTED.Id
-            VALUES (@OrganizationId, @ReservationId, @QrToken, @CheckedInAt)", checkin);
+            VALUES (@OrganizationId, @ReservationId, @Code, @CheckedInAt)", checkin);
     }
 
     public async Task<bool> MarkCheckedInAsync(int id)

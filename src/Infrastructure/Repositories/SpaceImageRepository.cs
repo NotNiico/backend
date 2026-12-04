@@ -17,17 +17,6 @@ public class SpaceImageRepository : ISpaceImageRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
-    public async Task<IEnumerable<SpaceImage>> GetBySpaceAsync(int spaceId, int organizationId)
-    {
-        using var conn = CreateConnection();
-        return await conn.QueryAsync<SpaceImage>(@"
-            SELECT Id, OrganizationId, SpaceId, Url, SortOrder, CreatedAt
-            FROM SpaceImages
-            WHERE SpaceId = @SpaceId AND OrganizationId = @OrgId
-            ORDER BY SortOrder, Id",
-            new { SpaceId = spaceId, OrgId = organizationId });
-    }
-
     public async Task<SpaceImage?> GetByIdAsync(int id, int organizationId)
     {
         using var conn = CreateConnection();

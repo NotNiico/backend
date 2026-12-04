@@ -1,0 +1,90 @@
+name: optimeet
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: always
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD:?}
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    volumes:
+      - sqldata:/var/opt/mssql
+      - ../db:/optimeet/db:ro
+      - ../migrations:/optimeet/migrations:ro
+
+  api:
+    build: ..
+    restart: always
+    depends_on:
+      - sql
+      - mail
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Server=sql;Database=BUSINESS_MANAGEMENT_DB;User Id=sa;Password=${SQL_PASSWORD:?};TrustServerCertificate=True;
+      Jwt__Key: ${JWT_KEY:?}
+      Frontend__BaseUrl: ${PANEL_URL:?}
+      Frontend__CoworkingBaseUrl: ${COWORKING_URL:?}
+      Proxy__TrustForwardedHeaders: "true"
+      Email__SmtpHost: mail
+      Email__SmtpPort: "1025"
+      Email__UseSsl: "false"
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+    volumes:
+      - uploads:/app/wwwroot/uploads
+
+  panel:
+    build:
+      context: ../../admin-front
+      args:
+        VITE_API_URL: ${API_URL:?}/api
+    restart: always
+
+  coworking:
+    build:
+      context: ../../coworking-front
+      args:
+        VITE_API_URL: ${API_URL:?}/api
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    restart: always
+
+  mail:
+    image: mailhog/mailhog:v1.0.1
+    platform: linux/amd64
+    restart: always
+    environment:
+      MH_STORAGE: maildir
+      MH_MAILDIR_PATH: /maildir
+    user: root
+    volumes:
+      - maildata:/maildir
+
+  proxy:
+    image: caddy:2-alpine
+    restart: always
+    depends_on:
+      - api
+      - panel
+      - coworking
+      - mail
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      API_SITE: ${API_SITE:?}
+      PANEL_SITE: ${PANEL_SITE:?}
+      COWORKING_SITE: ${COWORKING_SITE:?}
+      MAIL_SITE: ${MAIL_SITE:?}
+      MAIL_USER: ${MAIL_USER:?}
+      MAIL_PASSWORD_HASH: ${MAIL_PASSWORD_HASH:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+
+volumes:
+  sqldata:
+  uploads:
+  maildata:
+  caddydata:
+  caddyconfig:

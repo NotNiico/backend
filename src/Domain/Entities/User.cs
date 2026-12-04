@@ -6,7 +6,9 @@ public class User
     public int RoleId { get; set; }
     public string Email { get; set; } = null!;
     public string PasswordHash { get; set; } = null!;
+    public bool HasPassword => !string.IsNullOrEmpty(PasswordHash);
     public string FullName { get; set; } = null!;
+    public string? GoogleSubject { get; set; }
     public DateTime CreatedAt { get; set; }
     public bool IsActive { get; set; }
     public bool MustChangePassword { get; set; }

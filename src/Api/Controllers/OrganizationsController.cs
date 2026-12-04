@@ -3,6 +3,7 @@ namespace Api.Controllers;
 using System.Security.Claims;
 using System.Text;
 using Api.Extensions;
+using Api.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -11,11 +12,13 @@ using Application.DTOs.Customers;
 using Application.DTOs.Earnings;
 using Application.DTOs.Organizations;
 using Application.DTOs.Payouts;
+using Application.DTOs.Subscriptions;
 using Application.Earnings;
 using Application.Geo;
 using Application.Interfaces;
 using Application.Payments;
 using Application.Payouts;
+using Application.Subscriptions;
 using Application.Time;
 using Domain.Enums;
 using Infrastructure.Payments;
@@ -31,6 +34,9 @@ public class OrganizationsController : ControllerBase
     private readonly IReservationRepository _reservations;
     private readonly IPayoutAccountService _payoutAccounts;
     private readonly IGeocoder _geocoder;
+    private readonly ISubscriptionService _subscriptions;
+    private readonly ISubscriptionBillingService _billing;
+    private readonly IPlanRepository _planRepo;
     private readonly IConfiguration _config;
     private readonly TimeProvider _clock;
 
@@ -41,6 +47,9 @@ public class OrganizationsController : ControllerBase
         IReservationRepository reservations,
         IPayoutAccountService payoutAccounts,
         IGeocoder geocoder,
+        ISubscriptionService subscriptions,
+        ISubscriptionBillingService billing,
+        IPlanRepository planRepo,
         IConfiguration config,
         TimeProvider clock)
     {
@@ -50,8 +59,65 @@ public class OrganizationsController : ControllerBase
         _reservations = reservations;
         _payoutAccounts = payoutAccounts;
         _geocoder = geocoder;
+        _subscriptions = subscriptions;
+        _billing = billing;
+        _planRepo = planRepo;
         _config = config;
         _clock = clock;
+    }
+
+    [HttpGet("me/subscription")]
+    public async Task<IActionResult> GetMySubscription() =>
+        Ok(await _subscriptions.GetDetailsAsync(User.GetOrganizationId()));
+
+    [HttpPost("me/subscription/pay")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public Task<IActionResult> PaySubscription([FromBody] PaySubscriptionDto dto) =>
+        BillingAsync(orgId => _billing.PayAsync(orgId, dto.PlanId, dto.Card?.ToCard()));
+
+    [HttpPut("me/subscription/plan")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public Task<IActionResult> ChangePlan([FromBody] ChangePlanDto dto) =>
+        BillingAsync(orgId => _billing.ChangePlanAsync(orgId, dto.PlanId, dto.Card?.ToCard(), CurrentUserId()));
+
+    [HttpPut("me/subscription/card")]
+    [EnableRateLimiting(AuthController.CredentialsPolicy)]
+    public Task<IActionResult> UpdateCard([FromBody] UpdateCardDto dto) =>
+        BillingAsync(orgId => _billing.UpdateCardAsync(orgId, dto.Card.ToCard()));
+
+    [HttpPut("me/subscription/cancellation")]
+    public Task<IActionResult> SetCancellation([FromBody] CancellationDto dto) =>
+        BillingAsync(orgId => _billing.SetCancellationAsync(orgId, dto.Cancel, CurrentUserId()));
+
+    [HttpGet("me/subscription/invoices")]
+    public async Task<IActionResult> GetMyInvoices()
+    {
+        var invoices = await _billing.GetInvoicesAsync(User.GetOrganizationId());
+        return Ok(invoices.Select(InvoiceDto.From));
+    }
+
+    private int CurrentUserId() => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+    private async Task<IActionResult> BillingAsync(Func<int, Task> action)
+    {
+        var orgId = User.GetOrganizationId();
+        try
+        {
+            await action(orgId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message, subscription = await _subscriptions.GetDetailsAsync(orgId) });
+        }
+
+        return Ok(await _subscriptions.GetDetailsAsync(orgId));
+    }
+
+    [HttpGet("me/plans")]
+    public async Task<IActionResult> GetPlans()
+    {
+        var plans = await _planRepo.GetAllAsync(includeInactive: false);
+        return Ok(plans.Select(PlanDto.From));
     }
 
     [HttpGet("me")]
@@ -63,6 +129,7 @@ public class OrganizationsController : ControllerBase
     }
 
     [HttpPut("me/location")]
+    [RequireActiveSubscription]
     public async Task<IActionResult> UpdateMyLocation([FromBody] OrganizationLocationDto dto)
     {
         var orgId = User.GetOrganizationId();
@@ -73,6 +140,40 @@ public class OrganizationsController : ControllerBase
             return BadRequest(new { message = locationError });
 
         await _orgRepo.UpdateLocationAsync(orgId, dto);
+
+        var plan = (await _subscriptions.GetAsync(orgId)).Plan;
+        if (CoworkingPublishing.ActivatesWithLocation(
+                plan.CoworkingEnabled,
+                org.CoworkingPublicEnabled,
+                CoworkingPublishing.HasLocation(org.Address, org.City, org.Latitude, org.Longitude),
+                CoworkingPublishing.HasLocation(dto.Address, dto.City, dto.Latitude, dto.Longitude)))
+            await _orgRepo.UpdateServicesAsync(orgId, new OrganizationServicesDto
+            {
+                CoworkingPublicEnabled = true,
+                CheckinEnabled = org.CheckinEnabled
+            });
+
+        var updated = await _orgRepo.GetByIdAsync(orgId);
+        return Ok(OrganizationDto.From(updated!));
+    }
+
+    [HttpPut("me/services")]
+    [RequireActiveSubscription]
+    public async Task<IActionResult> UpdateMyServices([FromBody] OrganizationServicesDto dto)
+    {
+        var orgId = User.GetOrganizationId();
+        var org = await _orgRepo.GetByIdAsync(orgId);
+        if (org == null) return NotFound(new { message = "Organización no encontrada." });
+
+        var plan = (await _subscriptions.GetAsync(orgId)).Plan;
+        if (PlanLimits.CheckFeatures(plan, org.CoworkingPublicEnabled, dto.CoworkingPublicEnabled,
+                org.CheckinEnabled, dto.CheckinEnabled) is string planError)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = planError, code = PlanLimits.ErrorCode });
+
+        if (CoworkingPublishing.Validate(dto.CoworkingPublicEnabled, org.Address, org.City, org.Latitude, org.Longitude) is string locationError)
+            return BadRequest(new { message = locationError });
+
+        await _orgRepo.UpdateServicesAsync(orgId, dto);
         var updated = await _orgRepo.GetByIdAsync(orgId);
         return Ok(OrganizationDto.From(updated!));
     }
@@ -138,12 +239,13 @@ public class OrganizationsController : ControllerBase
     }
 
     [HttpPut("me/payout-account")]
+    [RequireActiveSubscription]
     [EnableRateLimiting(AuthController.CredentialsPolicy)]
     public async Task<IActionResult> UpdateMyPayoutAccount([FromBody] UpdatePayoutAccountDto dto)
     {
         try
         {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var userId = CurrentUserId();
             var account = await _payoutAccounts.ReplaceAsync(User.GetOrganizationId(), userId, dto);
             return Ok(new PayoutAccountResponse { Account = account });
         }
