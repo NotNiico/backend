@@ -114,6 +114,12 @@ public class EmailService : IEmailService
             $"El cambio se aplica recién cuando se confirma desde esa casilla.</p>" +
             $"<p>Si no fuiste vos, cambiá tu contraseña desde tu perfil.</p>");
 
+    public Task SendEmailChangeConfirmedAsync(string to, string fullName, string newEmail) =>
+        SendAsync(to, "Se cambió el email de tu cuenta",
+            $"<p>Hola {WebUtility.HtmlEncode(fullName)},</p>" +
+            $"<p>Se confirmó el cambio del email de tu cuenta de Optimeet. Desde ahora ingresás con <strong>{WebUtility.HtmlEncode(newEmail)}</strong> " +
+            $"y ya no vas a recibir avisos en esta casilla. Las sesiones que estaban abiertas se cerraron.</p>");
+
     private const string CancellationNote =
         "Podés cancelar hasta 24 horas antes del inicio con reembolso total. Con menos de 24 horas de anticipación, el pago no se devuelve.";
 
