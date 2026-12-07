@@ -69,7 +69,7 @@ public class AuthService : IAuthService
             throw new Exception("Credenciales inválidas.");
 
         if (dto.Client is not null && ClientRoles.TryGetValue(dto.Client, out var allowed) && !allowed.Contains(user.Role.Name))
-            throw new Exception("Credenciales inválidas.");
+            throw new Exception(dto.Client == "coworking" ? ExternalSignIn.NotACustomer : "Credenciales inválidas.");
 
         return await BuildResponseAsync(user);
     }
