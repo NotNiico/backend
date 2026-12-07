@@ -17,6 +17,7 @@ public class ReservationWithPaymentDto : ReservationDto
         Type = r.Type,
         TargetId = r.TargetId,
         TargetName = r.TargetName,
+        BookingMode = r.BookingMode,
         Quantity = r.Quantity,
         StartTime = r.StartTime,
         EndTime = r.EndTime,
