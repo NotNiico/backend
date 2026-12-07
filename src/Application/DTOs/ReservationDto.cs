@@ -12,6 +12,7 @@ public class ReservationDto
     public ReservationType Type { get; set; }
     public int TargetId { get; set; }
     public string? TargetName { get; set; }
+    public string? BookingMode { get; set; }
     public int? Quantity { get; set; }
     public DateTime StartTime { get; set; }
     public DateTime EndTime { get; set; }

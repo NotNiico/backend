@@ -10,6 +10,7 @@ public interface IEmailService
     Task SendPasswordResetAsync(string to, string fullName, string resetLink);
     Task SendEmailChangeConfirmationAsync(string to, string fullName, string confirmationLink);
     Task SendEmailChangeRequestedAsync(string to, string fullName, string newEmail);
+    Task SendEmailChangeConfirmedAsync(string to, string fullName, string newEmail);
     Task SendReservationConfirmedAsync(string to, string fullName, ReservationEmailDetails details, bool approvedByOrganization);
     Task SendPaymentReceivedAwaitingApprovalAsync(string to, string fullName, ReservationEmailDetails details);
     Task SendReservationRejectedAsync(string to, string fullName, ReservationEmailDetails details, string? comments);

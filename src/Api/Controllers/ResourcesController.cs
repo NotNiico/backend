@@ -117,15 +117,15 @@ public class ResourcesController : ControllerBase
         if (await _subscriptions.CheckLimitAsync(orgId, PlanLimit.Resources) is string planError)
             return BadRequest(new { message = planError, code = PlanLimits.ErrorCode });
 
-        var id = await _resourceRepo.CreateAsync(resource);
-
-        var hours = BusinessHoursPolicy.Default(id);
+        var hours = BusinessHoursPolicy.Default(0);
         if (dto.BusinessHours is { Count: > 0 })
         {
-            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, 0, out var parsed, out var error))
                 return BadRequest(new { message = error });
             hours = parsed;
         }
+
+        var id = await _resourceRepo.CreateAsync(resource);
         await _resourceRepo.ReplaceBusinessHoursAsync(id, hours);
 
         var created = await _resourceRepo.GetByIdAsync(id, orgId);

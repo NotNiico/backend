@@ -69,7 +69,7 @@ public class AuthService : IAuthService
             throw new Exception("Credenciales inválidas.");
 
         if (dto.Client is not null && ClientRoles.TryGetValue(dto.Client, out var allowed) && !allowed.Contains(user.Role.Name))
-            throw new Exception("Credenciales inválidas.");
+            throw new Exception(dto.Client == "coworking" ? ExternalSignIn.NotACustomer : "Credenciales inválidas.");
 
         return await BuildResponseAsync(user);
     }
@@ -315,9 +315,12 @@ public class AuthService : IAuthService
             throw new EmailInUseException();
         }
 
+        var previousEmail = user.Email;
         user.Email = token.NewEmail;
         await _userRepo.UpdateAsync(user);
         await _userTokenRepo.MarkUsedAsync(token.Id, _clock.UtcNow());
+        await _refreshTokenRepo.RevokeAllByUserAsync(user.Id);
+        await _emailService.SendEmailChangeConfirmedAsync(previousEmail, user.FullName, token.NewEmail);
         return token.NewEmail;
     }
 

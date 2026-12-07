@@ -141,15 +141,15 @@ public class SpacesController : ControllerBase
             MaxDurationMinutes = maxDuration
         };
 
-        var id = await _spaceRepo.CreateAsync(space);
-
-        var hours = BusinessHoursPolicy.Default(id);
+        var hours = BusinessHoursPolicy.Default(0);
         if (dto.BusinessHours is { Count: > 0 })
         {
-            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, id, out var parsed, out var error))
+            if (!BusinessHoursPolicy.TryParse(dto.BusinessHours, 0, out var parsed, out var error))
                 return BadRequest(new { message = error });
             hours = parsed;
         }
+
+        var id = await _spaceRepo.CreateAsync(space);
         await _spaceRepo.ReplaceBusinessHoursAsync(id, hours);
 
         var created = await _spaceRepo.GetByIdAsync(id, orgId);
