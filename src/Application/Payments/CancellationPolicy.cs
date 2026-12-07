@@ -6,4 +6,7 @@ public static class CancellationPolicy
 
     public static bool RefundsIfCancelledAt(DateTime startTimeUtc, DateTime utcNow) =>
         startTimeUtc - utcNow >= FreeCancellationNotice;
+
+    public static bool RefundsIfCancelled(string reservationStatus, DateTime startTimeUtc, DateTime utcNow) =>
+        reservationStatus == "Pending" || RefundsIfCancelledAt(startTimeUtc, utcNow);
 }

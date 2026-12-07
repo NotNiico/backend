@@ -106,7 +106,7 @@ public class CoworkingBookingService : ICoworkingBookingService
     {
         var payment = await _payments.GetByReservationIdAsync(reservation.Id);
         var wasPaid = payment is { Status: PaymentStatus.Approved };
-        var refunds = wasPaid && CancellationPolicy.RefundsIfCancelledAt(reservation.StartTime, _clock.UtcNow());
+        var refunds = wasPaid && CancellationPolicy.RefundsIfCancelled(reservation.Status, reservation.StartTime, _clock.UtcNow());
 
         await _reservations.DeleteAsync(reservation.Id, reservation.OrganizationId);
 
