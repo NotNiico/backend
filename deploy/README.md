@@ -74,7 +74,7 @@ docker compose up -d --build
 ./db.sh install
 ```
 
-La primera vez tarda unos minutos: compila la API y los dos frentes. `db.sh install` crea la base, aplica el esquema y las migraciones y carga los datos de la entrega ([`../db/README.md`](../db/README.md#seed_entregasql)).
+La primera vez tarda unos minutos: compila la API y los dos frentes. `db.sh install` crea la base, aplica el esquema, carga los roles y carga los datos de la entrega ([`../db/README.md`](../db/README.md#seed_entregasql)).
 
 Para comprobar: `docker compose ps` muestra los seis servicios en "Up", y `https://panel.<dominio>` abre el login.
 

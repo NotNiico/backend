@@ -79,20 +79,14 @@ Esto restaura los paquetes NuGet de los cuatro proyectos definidos en `Backend.s
 
 ## Base de datos
 
-La base se arma con ocho scripts, en este orden:
+La base se arma con dos scripts, en este orden:
 
 | Orden | Script | Qué hace |
 |-------|--------|----------|
-| 1 | [`db/schema.sql`](db/schema.sql) | Crea 20 tablas con sus claves, índices y restricciones, y carga los cuatro planes (Demo, Lite, Pro y Premium). No trae otros datos. |
-| 2 | [`migrations/18_payouts.sql`](migrations/18_payouts.sql) | Crea `PayoutAccounts` y `Payouts` y agrega `LedgerEntries.PayoutId`. El dump no los incluye. |
-| 3 | [`migrations/19_payout_notices.sql`](migrations/19_payout_notices.sql) | Crea `PayoutNotices`. El dump no la incluye. |
-| 4 | [`migrations/23_google_sign_in.sql`](migrations/23_google_sign_in.sql) | Agrega `Users.GoogleSubject`, que vincula cada usuario con su cuenta de Google. El dump no la incluye. |
-| 5 | [`migrations/24_organization_archive.sql`](migrations/24_organization_archive.sql) | Agrega `Organizations.ArchivedAt`, que marca las organizaciones quitadas del panel. El dump no la incluye. |
-| 6 | [`migrations/26_target_archive.sql`](migrations/26_target_archive.sql) | Agrega `Spaces.ArchivedAt` y `Resources.ArchivedAt`, que marcan los espacios y recursos quitados del panel. El dump no las incluye. |
-| 7 | [`migrations/27_payout_notice_nothing_due.sql`](migrations/27_payout_notice_nothing_due.sql) | Permite registrar en `PayoutNotices` que un período no tuvo saldo para liquidar. El dump no la incluye. |
-| 8 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
+| 1 | [`db/schema.sql`](db/schema.sql) | Crea las 23 tablas con sus claves, índices y restricciones, y carga los cuatro planes (Demo, Lite, Pro y Premium). No trae otros datos. |
+| 2 | [`db/seed_roles.sql`](db/seed_roles.sql) | Carga los cuatro roles con los `Id` que usa el código (`RoleType`): 1 Administrador, 2 Empleado, 3 EmpleadoExterno, 4 SuperAdmin. |
 
-Los ocho se pueden volver a ejecutar sin romper nada: las migraciones avisan si los cambios ya estaban aplicados y el seed no duplica roles.
+El seed de roles se puede volver a ejecutar sin romper nada: no duplica roles.
 
 ### Pasos
 
@@ -101,12 +95,6 @@ Desde la carpeta `backend/`, con autenticación de Windows (`-E`). Si tu servido
 ```powershell
 sqlcmd -S localhost -E -C -Q "CREATE DATABASE BUSINESS_MANAGEMENT_DB COLLATE Modern_Spanish_CI_AS"
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\schema.sql
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\18_payouts.sql
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\19_payout_notices.sql
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\23_google_sign_in.sql
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\24_organization_archive.sql
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\26_target_archive.sql
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\27_payout_notice_nothing_due.sql
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db\seed_roles.sql
 ```
 
@@ -124,7 +112,7 @@ Por último, revisá la cadena de conexión (`ConnectionStrings:DefaultConnectio
 
 ### Datos de prueba (opcional)
 
-Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los ocho scripts de arriba y necesita `-f 65001` para leer bien las tildes:
+Para desarrollo o para ejecutar los casos de prueba, [`db/seed_demo.sql`](db/seed_demo.sql) carga tres organizaciones con sus usuarios, espacios, recursos, tarifas y movimientos. Va después de los dos scripts de arriba y necesita `-f 65001` para leer bien las tildes:
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_demo.sql
@@ -133,7 +121,6 @@ sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_de
 El seed no crea las suscripciones de sus organizaciones. Después de cargarlo, ejecutá la migración 20, que les asigna Premium de cortesía a las organizaciones que no tienen una:
 
 ```powershell
-sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\20_subscriptions.sql
 ```
 
 | Rol | Email | Contraseña | Organización |
@@ -153,7 +140,7 @@ sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i migrations\20_subsc
 
 ### Datos de la entrega
 
-[`db/seed_entrega.sql`](db/seed_entrega.sql) carga la base con la que se entrega y se demuestra el sistema: ocho organizaciones en estados de suscripción distintos, sus usuarios, espacios, recursos, tres semanas de reservas, ventas de coworking, una liquidación y la facturación de los planes. Son los datos que usan los casos de prueba. Va sobre una base recién creada, después de los ocho scripts de arriba, y **no se combina con `seed_demo.sql`**: si la base ya tiene organizaciones, corta sin cargar nada.
+[`db/seed_entrega.sql`](db/seed_entrega.sql) carga la base con la que se entrega y se demuestra el sistema: ocho organizaciones en estados de suscripción distintos, sus usuarios, espacios, recursos, tres semanas de reservas, ventas de coworking, una liquidación y la facturación de los planes. Son los datos que usan los casos de prueba. Va sobre una base recién creada, después de los dos scripts de arriba, y **no se combina con `seed_demo.sql`**: si la base ya tiene organizaciones, corta sin cargar nada.
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db\seed_entrega.sql
@@ -189,7 +176,7 @@ Sin datos de prueba, la base no trae usuarios. El primero es el **SuperAdmin**, 
 
 ### Carpeta `migrations/` (histórico)
 
-Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Del 01 al 17 y del 20 al 22 ya están incluidos en `db/schema.sql` y no hay que ejecutarlos. El 18, el 19, el 23, el 24, el 26 y el 27 todavía no están en el dump y hay que ejecutarlos (pasos de arriba). El 25 es un cambio de nombre que el dump ya trae.
+Los scripts de [`migrations/`](migrations/) son el **historial de cambios** del esquema. Todos, del 01 al 28, ya están incluidos en `db/schema.sql` y no hay que ejecutarlos para armar una base nueva; la única excepción es la 20 después de `seed_demo.sql` (ver arriba). Sirven para llevar al día una base creada con una versión anterior del esquema.
 
 ---
 
@@ -361,5 +348,5 @@ backend/
 │   ├── seed_roles.sql    # Los cuatro roles, último paso del setup
 │   ├── seed_demo.sql     # Datos de prueba opcionales (organizaciones, usuarios, espacios...)
 │   └── seed_entrega.sql  # Datos de la entrega y de la demostración, sobre una base vacía
-└── migrations/           # Historial de cambios; el 18, el 19, el 23, el 24, el 26 y el 27 forman parte del setup
+└── migrations/           # Historial de cambios, ya incluidos en schema.sql
 ```

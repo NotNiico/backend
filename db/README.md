@@ -10,7 +10,7 @@ La base tiene que crearse con la intercalación `Modern_Spanish_CI_AS`, que es l
 
 > No incluyas datos reales (emails, hashes de cuentas reales) ni secretos en este archivo: se versiona en el repo.
 
-El dump todavía no incluye las tablas de liquidaciones ni las columnas del ingreso con Google y de las organizaciones quitadas del panel: después de `schema.sql` hay que ejecutar [`../migrations/18_payouts.sql`](../migrations/18_payouts.sql) [`../migrations/19_payout_notices.sql`](../migrations/19_payout_notices.sql), [`../migrations/23_google_sign_in.sql`](../migrations/23_google_sign_in.sql), [`../migrations/24_organization_archive.sql`](../migrations/24_organization_archive.sql), [`../migrations/26_target_archive.sql`](../migrations/26_target_archive.sql) y [`../migrations/27_payout_notice_nothing_due.sql`](../migrations/27_payout_notice_nothing_due.sql). Las migraciones del 01 al 17 ya están reflejadas en el dump.
+El dump incluye todas las migraciones, de la 01 a la 28: arma la base completa sin pasos aparte.
 
 ### Cómo aplicarlo
 
@@ -25,7 +25,7 @@ o abriéndolo en DBeaver / SSMS / Azure Data Studio sobre la base `BUSINESS_MANA
 1. Click derecho en la base/schema → *Generate SQL → DDL*.
 2. Guardar el resultado como `schema.sql`.
 
-Si al regenerarlo ya están aplicadas las migraciones 18, 19, 23, 24, 26 y 27, el dump las incluye y dejan de ser un paso aparte (son idempotentes: si se ejecutan igual, avisan que los cambios ya estaban aplicados). En ese caso, actualizá la sección de base de datos del README del backend.
+Antes de regenerarlo, aplicá en la base todas las migraciones de `../migrations/`, así el dump queda completo.
 
 ## `seed_roles.sql`
 
@@ -38,7 +38,7 @@ Carga los cuatro roles con los `Id` que usa el código (`Domain/Enums/RoleType.c
 | 3 | EmpleadoExterno |
 | 4 | SuperAdmin |
 
-Se ejecuta después del esquema y de las migraciones 18, 19, 23, 24, 26 y 27. Es idempotente: no duplica roles si ya existen.
+Se ejecuta después del esquema. Es idempotente: no duplica roles si ya existen.
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -d BUSINESS_MANAGEMENT_DB -i db/seed_roles.sql
@@ -70,7 +70,7 @@ Los movimientos contables (`LedgerEntries`) se guardan en una tabla de solo inse
 
 ## `seed_entrega.sql`
 
-Datos con los que se entrega y se demuestra el sistema, y los que usan los casos de prueba. Va sobre una base recién creada (esquema, migraciones 18, 19, 23, 24, 26 y 27, y roles) y reemplaza a `seed_demo.sql`: no se cargan los dos. Si faltan los roles o alguna migración, o si la base ya tiene organizaciones, corta con un mensaje y no carga nada. Todo entra en una sola transacción.
+Datos con los que se entrega y se demuestra el sistema, y los que usan los casos de prueba. Va sobre una base recién creada (esquema y roles) y reemplaza a `seed_demo.sql`: no se cargan los dos. Si faltan los roles o alguna parte del esquema, o si la base ya tiene organizaciones, corta con un mensaje y no carga nada. Todo entra en una sola transacción.
 
 ```powershell
 sqlcmd -S localhost -E -C -b -I -f 65001 -d BUSINESS_MANAGEMENT_DB -i db/seed_entrega.sql

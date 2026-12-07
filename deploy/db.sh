@@ -41,12 +41,6 @@ fi
 sq -Q "CREATE DATABASE $DB COLLATE Modern_Spanish_CI_AS"
 
 for f in db/schema.sql \
-         migrations/18_payouts.sql \
-         migrations/19_payout_notices.sql \
-         migrations/23_google_sign_in.sql \
-         migrations/24_organization_archive.sql \
-         migrations/26_target_archive.sql \
-         migrations/27_payout_notice_nothing_due.sql \
          db/seed_roles.sql \
          db/seed_entrega.sql; do
   echo "-> $f"
