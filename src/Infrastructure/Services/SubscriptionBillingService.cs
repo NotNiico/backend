@@ -330,14 +330,12 @@ public class SubscriptionBillingService : ISubscriptionBillingService
             return;
         }
 
-        if (invoice.AttemptCount > 1) return;
-
         await _subscriptions.SaveAsync(subscription,
             SubscriptionEvents.Of(SubscriptionEventKind.PaymentFailed, null, invoice.PlanId, null, invoice.Number));
         invoice.PlanName ??= subscription.Plan.Name;
         await _notifier.PaymentFailedAsync(org, invoice,
             invoice.StatusDetail is string detail ? SimulatedCardRules.MessageFor(detail) : NoCard,
-            subscription.CardToken is not null);
+            subscription.CardToken is not null && SubscriptionSchedule.NextRetryAt(invoice.DueAt, invoice.AttemptCount) is not null);
     }
 
     private async Task ChangeActivePlanAsync(Organization org, Subscription subscription, Plan plan, int byUserId)
