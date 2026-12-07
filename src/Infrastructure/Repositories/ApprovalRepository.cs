@@ -8,9 +8,12 @@ using Domain.Entities;
 using Domain.Enums;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using System.Text.RegularExpressions;
 
 public class ApprovalRepository : IApprovalRepository
 {
+    private static readonly Regex ApprovalCode = new(@"^\s*(?:APR-?)?0*(\d{1,9})\s*$", RegexOptions.IgnoreCase);
+
     private readonly string _connectionString;
 
     public ApprovalRepository(IConfiguration configuration)
@@ -82,13 +85,15 @@ public class ApprovalRepository : IApprovalRepository
             where += $@" AND (u.FullName {SqlLike.Insensitive} @Search
                 OR u.Email {SqlLike.Insensitive} @Search
                 OR CASE WHEN r.Type = 'Space' THEN s.Name ELSE res.Name END {SqlLike.Insensitive} @Search
-                OR CAST(a.Id AS NVARCHAR(20)) LIKE @Search)";
+                OR CAST(a.Id AS NVARCHAR(20)) LIKE @Search
+                OR a.Id = @CodeId)";
 
         var p = new
         {
             OrgId = organizationId,
             Status = status,
             Search = string.IsNullOrWhiteSpace(search) ? null : SqlLike.Contains(search),
+            CodeId = ApprovalCodeId(search),
             Offset = (page - 1) * pageSize,
             PageSize = pageSize
         };
@@ -131,4 +136,9 @@ public class ApprovalRepository : IApprovalRepository
 
         return rows > 0;
     }
+
+    private static int? ApprovalCodeId(string? search) =>
+        search is not null && ApprovalCode.Match(search) is { Success: true } match
+            ? int.Parse(match.Groups[1].Value)
+            : null;
 }
