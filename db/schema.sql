@@ -22,6 +22,7 @@ CREATE TABLE dbo.Organizations (
 	Latitude decimal(9,6) NULL,
 	Longitude decimal(9,6) NULL,
 	CommissionPercent decimal(5,2) NULL,
+	ArchivedAt datetime2 NULL,
 	CONSTRAINT PK__Organiza__3214EC07797ACB00 PRIMARY KEY (Id)
 );
 ALTER TABLE dbo.Organizations WITH NOCHECK ADD CONSTRAINT CK_Organizations_CommissionPercent CHECK (([CommissionPercent]>=(0) AND [CommissionPercent]<=(30)));
@@ -64,6 +65,7 @@ CREATE TABLE dbo.Resources (
 	MaxDurationMinutes int DEFAULT 720 NOT NULL,
 	MinDurationDays int DEFAULT 1 NOT NULL,
 	MaxDurationDays int DEFAULT 30 NOT NULL,
+	ArchivedAt datetime2 NULL,
 	CONSTRAINT PK__Resource__3214EC07B9A56397 PRIMARY KEY (Id),
 	CONSTRAINT FK_Resources_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id)
 );
@@ -95,6 +97,7 @@ CREATE TABLE dbo.Spaces (
 	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
 	MinDurationMinutes int DEFAULT 60 NOT NULL,
 	MaxDurationMinutes int DEFAULT 720 NOT NULL,
+	ArchivedAt datetime2 NULL,
 	CONSTRAINT PK__Spaces__3214EC07BAB50BD9 PRIMARY KEY (Id),
 	CONSTRAINT UQ_Spaces_Id_Organization UNIQUE (Id,OrganizationId),
 	CONSTRAINT FK_Spaces_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id)
@@ -122,14 +125,20 @@ CREATE TABLE dbo.Users (
 	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
 	IsActive bit DEFAULT 1 NOT NULL,
 	MustChangePassword bit DEFAULT 0 NOT NULL,
+	GoogleSubject nvarchar(255) COLLATE Modern_Spanish_CI_AS NULL,
 	CONSTRAINT PK__Users__3214EC07461AF914 PRIMARY KEY (Id),
 	CONSTRAINT UQ__Users__A9D1053400D12B7F UNIQUE (Email),
+	CONSTRAINT FK_Users_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
 	CONSTRAINT FK_Users_Roles FOREIGN KEY (RoleId) REFERENCES dbo.Roles(Id)
 );
  CREATE NONCLUSTERED INDEX IX_Users_OrganizationId ON dbo.Users (  OrganizationId ASC  )  
 	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
 	 ON [PRIMARY ] ;
  CREATE NONCLUSTERED INDEX IX_Users_RoleId ON dbo.Users (  RoleId ASC  )  
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ CREATE UNIQUE NONCLUSTERED INDEX UX_Users_GoogleSubject ON dbo.Users (  GoogleSubject ASC  )  
+	 WHERE  ([GoogleSubject] IS NOT NULL)
 	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
 	 ON [PRIMARY ] ;
 
@@ -409,6 +418,90 @@ ALTER TABLE dbo.Payments WITH NOCHECK ADD CONSTRAINT CK_Payments_Amount CHECK ((
 ALTER TABLE dbo.Payments WITH NOCHECK ADD CONSTRAINT CK_Payments_Commission CHECK (([CommissionAmount] IS NULL OR [CommissionAmount]>=(0) AND [CommissionAmount]<=[Amount]));
 
 
+-- dbo.PayoutAccounts definition
+
+-- Drop table
+
+-- DROP TABLE dbo.PayoutAccounts;
+
+CREATE TABLE dbo.PayoutAccounts (
+	Id int IDENTITY(1,1) NOT NULL,
+	OrganizationId int NOT NULL,
+	AccountNumber char(22) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	Alias nvarchar(20) COLLATE Modern_Spanish_CI_AS NULL,
+	HolderName nvarchar(100) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	HolderTaxId char(11) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	IsActive bit DEFAULT 1 NOT NULL,
+	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CreatedByUserId int NOT NULL,
+	DeactivatedAt datetime2 NULL,
+	CONSTRAINT PK_PayoutAccounts PRIMARY KEY (Id),
+	CONSTRAINT FK_PayoutAccounts_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
+	CONSTRAINT FK_PayoutAccounts_Users FOREIGN KEY (CreatedByUserId) REFERENCES dbo.Users(Id)
+);
+ CREATE UNIQUE NONCLUSTERED INDEX UX_PayoutAccounts_ActivePerOrganization ON dbo.PayoutAccounts (  OrganizationId ASC  )  
+	 WHERE  ([IsActive]=(1))
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ALTER TABLE dbo.PayoutAccounts WITH NOCHECK ADD CONSTRAINT CK_PayoutAccounts_AccountNumber CHECK ((NOT [AccountNumber] like '%[^0-9]%'));
+ALTER TABLE dbo.PayoutAccounts WITH NOCHECK ADD CONSTRAINT CK_PayoutAccounts_HolderTaxId CHECK ((NOT [HolderTaxId] like '%[^0-9]%'));
+
+
+-- dbo.Payouts definition
+
+-- Drop table
+
+-- DROP TABLE dbo.Payouts;
+
+CREATE TABLE dbo.Payouts (
+	Id int IDENTITY(1,1) NOT NULL,
+	OrganizationId int NOT NULL,
+	PayoutAccountId int NOT NULL,
+	Kind nvarchar(10) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	PeriodStart datetime2 NOT NULL,
+	PeriodEnd datetime2 NOT NULL,
+	Amount decimal(10,2) NOT NULL,
+	Currency nvarchar(10) COLLATE Modern_Spanish_CI_AS DEFAULT 'ARS' NOT NULL,
+	TransferId nvarchar(30) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	CreatedAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CreatedByUserId int NULL,
+	CONSTRAINT PK_Payouts PRIMARY KEY (Id),
+	CONSTRAINT UQ_Payouts_TransferId UNIQUE (TransferId),
+	CONSTRAINT FK_Payouts_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
+	CONSTRAINT FK_Payouts_PayoutAccounts FOREIGN KEY (PayoutAccountId) REFERENCES dbo.PayoutAccounts(Id),
+	CONSTRAINT FK_Payouts_Users FOREIGN KEY (CreatedByUserId) REFERENCES dbo.Users(Id)
+);
+ CREATE NONCLUSTERED INDEX IX_Payouts_Organization_CreatedAt ON dbo.Payouts (  OrganizationId ASC  , CreatedAt ASC  )  
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ CREATE UNIQUE NONCLUSTERED INDEX UX_Payouts_MonthlyPerPeriod ON dbo.Payouts (  OrganizationId ASC  , PeriodEnd ASC  )  
+	 WHERE  ([Kind]='Monthly')
+	 WITH (  PAD_INDEX = OFF ,FILLFACTOR = 100  ,SORT_IN_TEMPDB = OFF , IGNORE_DUP_KEY = OFF , STATISTICS_NORECOMPUTE = OFF , ONLINE = OFF , ALLOW_ROW_LOCKS = ON , ALLOW_PAGE_LOCKS = ON  )
+	 ON [PRIMARY ] ;
+ALTER TABLE dbo.Payouts WITH NOCHECK ADD CONSTRAINT CK_Payouts_Kind CHECK (([Kind]='Manual' OR [Kind]='Monthly'));
+ALTER TABLE dbo.Payouts WITH NOCHECK ADD CONSTRAINT CK_Payouts_Amount CHECK (([Amount]>(0)));
+ALTER TABLE dbo.Payouts WITH NOCHECK ADD CONSTRAINT CK_Payouts_Period CHECK (([PeriodStart]<[PeriodEnd]));
+
+
+-- dbo.PayoutNotices definition
+
+-- Drop table
+
+-- DROP TABLE dbo.PayoutNotices;
+
+CREATE TABLE dbo.PayoutNotices (
+	Id int IDENTITY(1,1) NOT NULL,
+	OrganizationId int NOT NULL,
+	PeriodEnd datetime2 NOT NULL,
+	Kind nvarchar(30) COLLATE Modern_Spanish_CI_AS NOT NULL,
+	SentAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	CONSTRAINT PK_PayoutNotices PRIMARY KEY (Id),
+	CONSTRAINT UQ_PayoutNotices_Organization_Period_Kind UNIQUE (OrganizationId,PeriodEnd,Kind),
+	CONSTRAINT FK_PayoutNotices_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id)
+);
+ALTER TABLE dbo.PayoutNotices WITH NOCHECK ADD CONSTRAINT CK_PayoutNotices_Kind CHECK (([Kind]='NothingDue' OR [Kind]='MissingAccount'));
+
+
 -- dbo.LedgerEntries definition
 
 -- Drop table
@@ -426,10 +519,12 @@ CREATE TABLE dbo.LedgerEntries (
 	Currency nvarchar(10) COLLATE Modern_Spanish_CI_AS DEFAULT 'ARS' NOT NULL,
 	Description nvarchar(200) COLLATE Modern_Spanish_CI_AS NULL,
 	OccurredAt datetime2 DEFAULT sysutcdatetime() NOT NULL,
+	PayoutId int NULL,
 	CONSTRAINT PK_LedgerEntries PRIMARY KEY (Id),
 	CONSTRAINT FK_LedgerEntries_Organizations FOREIGN KEY (OrganizationId) REFERENCES dbo.Organizations(Id),
 	CONSTRAINT FK_LedgerEntries_Payments FOREIGN KEY (PaymentId) REFERENCES dbo.Payments(Id),
-	CONSTRAINT FK_LedgerEntries_Reservations FOREIGN KEY (ReservationId) REFERENCES dbo.Reservations(Id)
+	CONSTRAINT FK_LedgerEntries_Reservations FOREIGN KEY (ReservationId) REFERENCES dbo.Reservations(Id),
+	CONSTRAINT FK_LedgerEntries_Payouts FOREIGN KEY (PayoutId) REFERENCES dbo.Payouts(Id)
 )
 WITH (LEDGER = ON (APPEND_ONLY = ON));
  CREATE NONCLUSTERED INDEX IX_LedgerEntries_Account_OccurredAt ON dbo.LedgerEntries (  Account ASC  , OccurredAt ASC  )  

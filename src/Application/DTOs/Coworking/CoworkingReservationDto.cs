@@ -59,6 +59,6 @@ public class CoworkingReservationDto : ReservationDto
         HoldUntil = r.HoldUntil,
         Payment = payment is null ? null : PaymentSummaryDto.From(payment),
         RefundsIfCancelledNow = payment is { Status: PaymentStatus.Approved } &&
-                                CancellationPolicy.RefundsIfCancelledAt(r.StartTime, utcNow),
+                                CancellationPolicy.RefundsIfCancelled(r.Status, r.StartTime, utcNow),
     };
 }

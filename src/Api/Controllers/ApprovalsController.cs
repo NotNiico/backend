@@ -120,6 +120,9 @@ public class ApprovalsController : ControllerBase
         if (approval == null)
             return NotFound(new { message = "Aprobación no encontrada." });
 
+        if (approval.Status == "Cancelled" || approval.Reservation?.Status == "Cancelled")
+            return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
+
         if (approval.Status != "Pending")
             return BadRequest(new { message = "La solicitud ya fue resuelta." });
 
@@ -165,6 +168,9 @@ public class ApprovalsController : ControllerBase
         var approval = await _approvalRepo.GetByIdAsync(id, orgId);
         if (approval == null)
             return NotFound(new { message = "Aprobación no encontrada." });
+
+        if (approval.Status == "Cancelled" || approval.Reservation?.Status == "Cancelled")
+            return BadRequest(new { message = "La reserva ya no está pendiente: el solicitante la canceló." });
 
         if (approval.Status != "Pending")
             return BadRequest(new { message = "La solicitud ya fue resuelta." });

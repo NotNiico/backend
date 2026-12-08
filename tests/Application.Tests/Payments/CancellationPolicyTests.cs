@@ -36,4 +36,16 @@ public class CancellationPolicyTests
     {
         Assert.False(CancellationPolicy.RefundsIfCancelledAt(Start, Start.AddHours(1)));
     }
+
+    [Fact]
+    public void Refunds_a_request_not_yet_approved_inside_the_24_hours()
+    {
+        Assert.True(CancellationPolicy.RefundsIfCancelled("Pending", Start, Start.AddHours(-20)));
+    }
+
+    [Fact]
+    public void Does_not_refund_a_confirmed_reservation_inside_the_24_hours()
+    {
+        Assert.False(CancellationPolicy.RefundsIfCancelled("Confirmed", Start, Start.AddHours(-20)));
+    }
 }
